@@ -1,0 +1,39 @@
+{
+  "name": "skulpply-next",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "build:cf": "next build",
+    "deploy:cf": "npx wrangler pages deploy .next --project-name skulpply --compatibility-date 2026-12-22",
+    "deploy:cf:prod": "npm run build:cf && npx wrangler pages deploy .next --project-name skulpply --compatibility-date 2026-12-22"
+  },
+  "dependencies": {
+    "@cloudflare/next-on-pages": "^1.13.16",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0",
+    "gsap": "^3.15.1",
+    "lenis": "^1.3.32",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "^0.188.0",
+    "wrangler": "^4.177.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/gsap": "^1.20.2",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}

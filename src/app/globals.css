@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   Skulpply Design Tokens (per Master Specification v1.0)
+   Light & Dark modes share the same semantic emerald & gold signaling.
+   ============================================================================ */
+@theme {
+  /* Brand colors */
+  --color-deep-navy: #0F2A4A;
+  --color-emerald: #10B981;
+  --color-accent-gold: #F59E0B;
+  --color-light-canvas: #F8FAFC;
+  --color-dark-canvas: #0B1220;
+
+  /* Semantic surface colors */
+  --color-background: var(--light-canvas);
+  --color-foreground: var(--deep-navy);
+  --color-card: #ffffff;
+  --color-card-foreground: var(--deep-navy);
+  --color-muted: #64748B;
+  --color-muted-foreground: #334155;
+  --color-border: #E2E8F0;
+  --color-input: #E2E8F0;
+  --color-ring: #10B981;
+
+  /* Typography — Inter with tabular numerals so weights / cut-offs / UGX fees align */
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  @theme {
+    --color-background: var(--dark-canvas);
+    --color-foreground: #F8FAFC;
+    --color-card: #0F2A4A;
+    --color-card-foreground: #F8FAFC;
+    --color-muted: #475569;
+    --color-muted-foreground: #CBD5E1;
+    --color-border: #1E293B;
+    --color-input: #1E293B;
+    --color-ring: #10B981;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+/* Utility: tabular numerals for aligned figures */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth theme transitions */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
