@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useMemo } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import gsap, { ScrollTrigger, MotionPathPlugin } from "gsap/all";
 import Lenis from "lenis";
 
@@ -58,6 +64,19 @@ const ENTER_END = 0.15;
 const EXIT_START = 0.85;
 const STOP_SPAN = (EXIT_START - ENTER_END) / STOPS.length;
 
+const subscribeToMount = () => () => {};
+const getMountedSnapshot = () => true;
+const getServerMountedSnapshot = () => false;
+
+const subscribeToReducedMotion = (onChange: () => void) => {
+  const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mediaQuery.addEventListener("change", onChange);
+  return () => mediaQuery.removeEventListener("change", onChange);
+};
+const getReducedMotionSnapshot = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const getServerReducedMotionSnapshot = () => false;
+
 function positionForProgress(p: number) {
   const start = { x: -45, y: 45, scale: 0.35 }; // lower-left corner
   const center = { x: 0, y: 0, scale: 1.35 }; // center foreground
@@ -92,41 +111,41 @@ function stopIndexForProgress(p: number): number | null {
 }
 
 export default function GlobeMotion() {
+  const triggerRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const globeRef = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(0);
-  const [isMounted, setIsMounted] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const handler = () => setReducedMotion(mq.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
+  const isMounted = useSyncExternalStore(
+    subscribeToMount,
+    getMountedSnapshot,
+    getServerMountedSnapshot,
+  );
+  const reducedMotion = useSyncExternalStore(
+    subscribeToReducedMotion,
+    getReducedMotionSnapshot,
+    getServerReducedMotionSnapshot,
+  );
 
   // Lenis smooth scroll + GSAP ScrollTrigger pin stage (client only)
   useEffect(() => {
-    if (!isMounted || reducedMotion || !pinRef.current) return;
+    if (!isMounted || reducedMotion || !triggerRef.current || !pinRef.current) return;
 
     const lenis = new Lenis({
       duration: 1.2,
     });
     lenis.on("scroll", () => ScrollTrigger.update());
-    gsap.ticker.add((time: number) => {
+    const ticker = (time: number) => {
       lenis.raf(time * 1000);
-    });
+    };
+    gsap.ticker.add(ticker);
     gsap.ticker.lagSmoothing(0);
 
-    ScrollTrigger.getAll().forEach((t) => t.kill());
-
-    const st = ScrollTrigger.create({
-      trigger: pinRef.current,
+    const scrollTrigger = ScrollTrigger.create({
+      trigger: triggerRef.current,
+      pin: pinRef.current,
+      pinSpacing: false,
       start: "top top",
       end: () => `+=${window.innerHeight * 7}px`,
-      pin: true,
       anticipatePin: 1,
       onUpdate: (self: ScrollTrigger) => {
         setProgress(gsap.utils.clamp(0, 1, self.progress));
@@ -135,10 +154,8 @@ export default function GlobeMotion() {
 
     return () => {
       lenis.destroy();
-      gsap.ticker.remove((time: number) => {
-        lenis.raf(time * 1000);
-      });
-      ScrollTrigger.getAll().forEach((t) => t.kill());
+      gsap.ticker.remove(ticker);
+      scrollTrigger.kill();
     };
   }, [isMounted, reducedMotion]);
 
@@ -151,13 +168,13 @@ export default function GlobeMotion() {
 
   if (!isMounted || reducedMotion) {
     return (
-      <div className="relative min-h-[100svh] w-full bg-background text-foreground flex flex-col items-center justify-center p-8">
+      <div className="relative flex min-h-[100svh] w-full flex-col items-center justify-center bg-deep-navy p-8 text-light-canvas">
         <div className="flex items-center justify-center w-full h-[60svh]">
           <PrismGlobe spin={0} scale={1.35} x={0} y={0} fallback />
         </div>
         <div className="text-center space-y-4">
-          <h1 className="text-4xl font-bold text-deep-navy">Skulpply</h1>
-          <p className="text-muted-foreground max-w-xl">
+          <h1 className="text-4xl font-bold text-white">Skulpply</h1>
+          <p className="max-w-xl text-slate-200">
             Know Your Fate → Student course matching and verified opportunities
             for Ugandan and international students.
           </p>
@@ -167,18 +184,20 @@ export default function GlobeMotion() {
   }
 
   return (
-    <div className="relative w-full min-h-[100svh] bg-background text-foreground overflow-hidden">
-      {/* Pin stage: tall container scrolled through by Lenis */}
+    <div className="relative w-full min-h-[100svh] bg-background text-foreground">
       <div
-        ref={pinRef}
+        ref={triggerRef}
         className="relative w-full"
         style={{ height: `${window.innerHeight * 7}px` }}
       >
+        <div ref={pinRef} className="relative h-[100svh] w-full">
         {/* Inline SVG aurora spline (motion-path guide, emerald→teal→gold) */}
         <svg
           className="fixed inset-0 z-[-1] pointer-events-none"
           width="100%"
           height="100%"
+          viewBox="0 0 1000 1000"
+          preserveAspectRatio="none"
         >
           <defs>
             <linearGradient
@@ -208,12 +227,12 @@ export default function GlobeMotion() {
           </defs>
           <path
             id="aurora-path"
-            d="M 10% 90% Q 50% 50% 90% 10%"
+            d="M 100 900 C 250 250 650 650 900 100"
             stroke="url(#aurora-gradient)"
             strokeWidth={16}
             fill="none"
             filter="url(#aurora-glow)"
-            opacity={0.5}
+            opacity={0.22}
           />
         </svg>
 
@@ -239,15 +258,15 @@ export default function GlobeMotion() {
           className="fixed inset-0 z-20 flex flex-col items-center justify-center px-6 pointer-events-none transition-opacity duration-700"
           style={{ opacity: showEnter ? 1 : 0 }}
         >
-          <h1 className="text-5xl sm:text-7xl font-bold tracking-tight text-deep-navy mb-4">
+          <h1 className="mb-4 text-5xl font-bold tracking-tight text-white sm:text-7xl">
             Skulpply
           </h1>
-          <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl text-center mb-10">
+          <p className="mb-10 max-w-2xl text-center text-lg text-slate-200 sm:text-xl">
             Know Your Fate →
           </p>
           <a
             href="/ug/grade-entry"
-            className="flex items-center gap-2 rounded-xl bg-deep-navy px-8 py-4 text-light-canvas font-semibold shadow-xl shadow-deep-navy/30 hover:bg-deep-navy/90 transition-colors pointer-events-auto"
+            className="pointer-events-auto flex items-center gap-2 rounded-xl bg-emerald px-8 py-4 font-semibold text-dark-canvas shadow-xl shadow-emerald/20 transition-colors hover:bg-emerald/90"
           >
             Start Matching <span aria-hidden="true">→</span>
           </a>
@@ -267,14 +286,14 @@ export default function GlobeMotion() {
               data-stop={stop.num}
             >
               <div className="text-center px-8 max-w-xl">
-                <div className="inline-flex items-center gap-2 rounded-full bg-emerald/10 px-4 py-1.5 text-xs font-bold text-emerald border border-emerald/20 mb-6">
-                  <span className="w-2 h-2 rounded-full bg-emerald" />
+                <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-slate-900/70 px-4 py-1.5 text-xs font-bold text-emerald-300">
+                  <span className="h-2 w-2 rounded-full bg-emerald-300" />
                   {stop.num} / 05
                 </div>
-                <h2 className="text-3xl sm:text-4xl font-bold text-deep-navy mb-3">
+                <h2 className="mb-3 text-3xl font-bold text-white sm:text-4xl">
                   {stop.label}
                 </h2>
-                <p className="text-lg text-muted-foreground leading-relaxed">
+                <p className="text-lg leading-relaxed text-slate-200">
                   {stop.body}
                 </p>
               </div>
@@ -292,11 +311,12 @@ export default function GlobeMotion() {
               : "translate(-50%, 40px)",
           }}
         >
-          <div className="flex gap-4 sm:gap-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:gap-8">
             <PricingCard
               label="Ugandan Course Matching"
               price="UGX 5,000"
               note="One-time · iotec / relworx (MTN & Airtel)"
+              href="/ug/grade-entry"
               color="deep-navy"
               text="light-canvas"
             />
@@ -304,13 +324,15 @@ export default function GlobeMotion() {
               label="Verified Basket"
               price="$5 / mo · $50 / yr"
               note="+ taxes & fees · Stripe card rail"
+              href="/global/subscription"
               color="deep-navy"
               text="light-canvas"
             />
           </div>
-          <p className="text-xs text-muted-foreground mt-2 px-4">
+          <p className="mt-2 px-4 text-xs text-slate-300">
             Fully bidirectional — scroll back up to retrace the aurora ribbon.
           </p>
+        </div>
         </div>
       </div>
     </div>

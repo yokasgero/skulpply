@@ -9,6 +9,7 @@ interface PricingCardProps {
   label: string;
   price: string;
   note: string;
+  href: string;
   color: "deep-navy" | "emerald";
   text: "light-canvas" | "deep-navy";
 }
@@ -17,6 +18,7 @@ export default function PricingCard({
   label,
   price,
   note,
+  href,
   color,
   text,
 }: PricingCardProps) {
@@ -27,7 +29,9 @@ export default function PricingCard({
   const borderClass = isDark ? "border-deep-navy/30" : "border-emerald/20";
 
   return (
-    <div className="w-full sm:w-72 rounded-2xl border border-border bg-card p-6 shadow-lg text-center">
+    <div
+      className={`w-full rounded-2xl border p-6 text-center shadow-lg sm:w-72 ${borderClass} ${bgClass}`}
+    >
       <span className={`text-xs font-bold tracking-wider uppercase mb-2 block ${textClass} opacity-70`}>
         {label}
       </span>
@@ -39,7 +43,7 @@ export default function PricingCard({
       </p>
       <div className="mt-4">
         <a
-          href="/ug/grade-entry"
+          href={href}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
             isDark
               ? "bg-emerald text-dark-canvas hover:bg-emerald/90"
