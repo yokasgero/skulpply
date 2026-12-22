@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useMemo } from "react";
+import { useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, Stars, Environment } from "@react-three/drei";
+import { OrbitControls, Stars } from "@react-three/drei";
 import * as THREE from "three";
 
 /**
@@ -25,7 +25,7 @@ const SPIN_SPEED = 0.0015;
 function PrismMesh({ spin }: { spin: number }) {
   const meshRef = useRef<THREE.Group>(new THREE.Group());
 
-  useFrame((state, delta) => {
+  useFrame(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
     // Continuous slow spin around Y (and slight X wobble)
@@ -96,7 +96,6 @@ export default function PrismGlobe({
         <PrismMesh spin={spin} />
         <OrbitControls enableZoom={false} enablePan={false} autoRotate={false} />
         <Stars radius={120} depth={50} count={120} factor={4} saturation={0} speed={1} />
-        <Environment />
       </Canvas>
     </div>
   );

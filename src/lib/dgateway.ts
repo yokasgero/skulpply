@@ -118,19 +118,38 @@ export function computeFee(amount: number): number {
 }
 
 /**
- * Verify a webhook signature (HMAC-SHA256). Returns true if valid.
- * Implement with Node crypto when wiring to a real DGateway secret.
+ * Verify a webhook signature (HMAC-SHA256).
  */
-export function verifyWebhookSignature(
+export async function verifyWebhookSignature(
   payload: string,
   signature: string,
-): boolean {
-  if (!config.webhookSecret) {
-    // In development without a secret, accept the event (flagged for review).
-    return true;
+  secret = config.webhookSecret,
+): Promise<boolean> {
+  if (!secret) return false;
+
+  const provided = signature.trim().replace(/^sha256=/i, "");
+  if (!/^[\da-f]{64}$/i.test(provided)) return false;
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)),
+  );
+  const expected = Array.from(digest, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
+  let difference = 0;
+  for (let index = 0; index < expected.length; index += 1) {
+    difference |=
+      expected.charCodeAt(index) ^ provided.toLowerCase().charCodeAt(index);
   }
-  // Placeholder: real implementation uses crypto.createHmac("sha256", secret)
-  return true;
+  return difference === 0;
 }
 
 /** Prices per spec (exclusive of taxes & fees; checkout adds them automatically) */

@@ -13,7 +13,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase-server";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import {
   verifyWebhookSignature,
   type DGatewayWebhookEvent,
@@ -26,7 +26,7 @@ async function transitionGradeLock({
   newState,
   userId,
 }: {
-  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>;
+  supabase: ReturnType<typeof createSupabaseAdminClient>;
   gradeId: string;
   newState:
     | "draft"
@@ -60,7 +60,7 @@ async function markUgMatchingPaid({
   supabase,
   userId,
 }: {
-  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>;
+  supabase: ReturnType<typeof createSupabaseAdminClient>;
   userId: string;
 }) {
   const { error } = await supabase
@@ -76,44 +76,44 @@ async function recordPayment({
   supabase,
   userId,
   purpose,
+  rail,
   amount,
   currency,
   taxAndFees,
   externalRef,
   status,
 }: {
-  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>;
+  supabase: ReturnType<typeof createSupabaseAdminClient>;
   userId: string;
   purpose: "ug_matching" | "basket_monthly" | "basket_yearly";
+  rail: "iotec" | "relworx" | "stripe";
   amount: number;
   currency: string;
   taxAndFees: number;
   externalRef: string;
   status: "succeeded" | "failed" | "refunded";
 }) {
-  const { error } = await supabase.from("payments").insert({
+  const { error } = await supabase.from("payments").upsert({
     user_id: userId,
     provider: "dgateway",
-    rail: purpose === "ug_matching" ? "iotec" : "stripe",
+    rail,
     purpose,
     amount,
     currency,
     tax_and_fees: taxAndFees,
     external_ref: externalRef,
     status,
-  });
+  }, { onConflict: "external_ref" });
   if (error) throw error;
 }
 
 export async function POST(req: Request) {
   try {
-    const supabase = await createServerSupabaseClient();
-
     const signature = req.headers.get("dgateway-signature") ?? "";
     const payload = await req.text();
 
     // 1. Verify webhook signature
-    if (!verifyWebhookSignature(payload, signature)) {
+    if (!(await verifyWebhookSignature(payload, signature))) {
       return NextResponse.json({ ok: false, error: "Invalid signature" }, { status: 401 });
     }
 
@@ -124,10 +124,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
     }
 
+    const validPurposes = ["ug_matching", "basket_monthly", "basket_yearly"];
+    const validRails = ["iotec", "relworx", "stripe"];
+    const validStatuses = ["succeeded", "failed", "refunded"];
+    if (
+      !event.transaction_ref ||
+      !event.customer_email ||
+      !validPurposes.includes(event.purpose) ||
+      !validRails.includes(event.rail) ||
+      !validStatuses.includes(event.status) ||
+      !Number.isFinite(event.amount) ||
+      event.amount <= 0 ||
+      !event.currency
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid payment event" },
+        { status: 400 },
+      );
+    }
+
+    const supabase = createSupabaseAdminClient();
     const {
       event: eventType,
       transaction_ref,
-      reference,
       status,
       amount,
       currency,
@@ -162,6 +181,7 @@ export async function POST(req: Request) {
       supabase,
       userId,
       purpose: purpose as "ug_matching" | "basket_monthly" | "basket_yearly",
+      rail: rail as "iotec" | "relworx" | "stripe",
       amount,
       currency,
       taxAndFees,

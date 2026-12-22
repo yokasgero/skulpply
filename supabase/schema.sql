@@ -185,10 +185,9 @@ create policy "profiles_select_own" on profiles for select
   using (auth.uid() = id);
 create policy "profiles_select_admin" on profiles for select
   using (exists (select 1 from profiles where id = auth.uid() and role = 'admin'));
-create policy "profiles_insert_own" on profiles for insert
-  with check (auth.uid() = id);
 create policy "profiles_update_own" on profiles for update
-  using (auth.uid() = id);
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
 
 -- Student grades: owners + admins
 create policy "student_grades_select_owner_admin" on student_grades for select
@@ -196,11 +195,6 @@ create policy "student_grades_select_owner_admin" on student_grades for select
     auth.uid() = user_id
     or exists (select 1 from profiles where id = auth.uid() and role = 'admin')
   );
-create policy "student_grades_insert_owner" on student_grades for insert
-  with check (auth.uid() = user_id);
-create policy "student_grades_update_owner" on student_grades for update
-  using (auth.uid() = user_id);
-
 -- Grade unlock requests: owners + admins
 create policy "grade_unlock_requests_select_owner_admin" on grade_unlock_requests for select
   using (
@@ -248,8 +242,36 @@ create policy "payments_select_owner_admin" on payments for select
     auth.uid() = user_id
     or exists (select 1 from profiles where id = auth.uid() and role = 'admin')
   );
-create policy "payments_insert_owner" on payments for insert
-  with check (auth.uid() = user_id);
+revoke insert, update, delete on profiles, student_grades, payments from anon, authenticated;
+grant select on profiles, student_grades, payments to authenticated;
+grant update (country_code, gender, bachelors_field, theme_pref) on profiles to authenticated;
+
+create or replace function public.handle_new_auth_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  requested_role text := new.raw_user_meta_data ->> 'role';
+begin
+  insert into public.profiles (id, email, role, country_code, email_verified)
+  values (
+    new.id,
+    new.email,
+    case when requested_role = 'intl_student' then 'intl_student' else 'ug_student' end,
+    new.raw_user_meta_data ->> 'country_code',
+    new.email_confirmed_at is not null
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_auth_user();
 
 -- ---------------------------------------------------------------------------
 -- 8. Seed: weighting rules (Old D1–F9 PUJAB reference + female bonus)

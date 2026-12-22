@@ -1,70 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 
-/**
- * Temporary top-bar Profile Switcher.
- * Per spec: enables navigation between ug_student / intl_student / admin
- * until built-in Auth (Email/Password + Google + Passkeys) ships last.
- * Production: remove this component so backend RLS controls routing.
- */
 const ROUTES = [
-  { role: "ug_student" as const, label: "Uganda (/ug)", path: "/ug" },
-  { role: "intl_student" as const, label: "International (/global)", path: "/global" },
-  { role: "admin" as const, label: "Admin (/admin)", path: "/admin" },
+  { role: "ug_student", label: "Uganda", path: "/ug" },
+  { role: "intl_student", label: "International", path: "/global" },
+  { role: "admin", label: "Admin", path: "/admin" },
 ] as const;
 
 export default function ProfileSwitcher() {
-  const [activeRole, setActiveRole] = useState<"ug_student" | "intl_student" | "admin">(
-    "ug_student",
-  );
+  const pathname = usePathname();
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 bg-deep-navy text-light-canvas border-b border-emerald/30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-12">
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider uppercase text-emerald/40">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald" />
-              PROFILE SWITCHER (TEMP)
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground hidden sm:block">
-              Switch interface:
-            </span>
-            <div className="flex items-center gap-1 bg-light-canvas/10 backdrop-blur rounded-xl px-1">
-              {ROUTES.map((route) => {
-                const active = activeRole === route.role;
-                return (
-                  <button
-                    key={route.role}
-                    onClick={() => setActiveRoute(route.role)}
-                    role="button"
-                    aria-pressed={active}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                      active
-                        ? "bg-emerald text-dark-canvas shadow-sm"
-                        : "text-light-canvas/70 hover:text-light-canvas hover:bg-light-canvas/20"
-                    }`}
-                  >
-                    {route.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+    <nav
+      aria-label="Preview profile navigation"
+      className="sticky top-0 z-50 border-b border-emerald/30 bg-deep-navy text-light-canvas"
+    >
+      <div className="mx-auto flex min-h-12 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="flex shrink-0 items-center gap-2">
+          <span className="grid h-7 w-7 place-items-center rounded-lg border border-emerald/50 text-sm font-black text-emerald">
+            S
+          </span>
+          <span className="text-sm font-bold tracking-wide">Skulpply</span>
+        </Link>
 
-  function setActiveRoute(role: (typeof ROUTES)[number]["role"]) {
-    setActiveRole(role);
-    // Navigation hook handled by consuming layout; expose via data attribute
-    document.documentElement.dataset.skulpplyRole = role;
-    window.dispatchEvent(
-      new CustomEvent("skulpply:role-switch", { detail: { role, path: ROUTES.find((r) => r.role === role)!.path } }),
-    );
-  }
+        <div className="flex items-center gap-1 rounded-xl bg-light-canvas/10 p-1">
+          {ROUTES.map((route) => {
+            const active = pathname === route.path || pathname.startsWith(`${route.path}/`);
+
+            return (
+              <Link
+                key={route.role}
+                href={route.path}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${
+                  active
+                    ? "bg-emerald text-dark-canvas shadow-sm"
+                    : "text-light-canvas/75 hover:bg-light-canvas/15 hover:text-light-canvas"
+                }`}
+              >
+                {route.label}
+              </Link>
+            );
+          })}
+        </div>
+
+        <span className="hidden text-[11px] text-light-canvas/55 md:block">
+          Preview navigation · sign-in not enabled
+        </span>
+      </div>
+    </nav>
+  );
 }

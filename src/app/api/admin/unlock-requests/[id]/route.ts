@@ -8,6 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 async function sendBrevoEmail({
   to,
@@ -88,6 +89,11 @@ export async function POST(
       return NextResponse.json({ ok: false, error: "Request not found" }, { status: 404 });
     }
 
+    const studentEmail = (request.profiles as { email?: string | null } | null)?.email;
+    if (!studentEmail) {
+      throw new Error("Student email is missing for the unlock request");
+    }
+
     const newStatus = body.action === "approve" ? "approved" : "rejected";
 
     // Update the request
@@ -104,7 +110,8 @@ export async function POST(
 
     if (body.action === "approve") {
       // Grant one edit window: set grade lock_state to admin_unlocked
-      const { error: gradeError } = await supabase
+      const adminSupabase = createSupabaseAdminClient();
+      const { error: gradeError } = await adminSupabase
         .from("student_grades")
         .update({ lock_state: "admin_unlocked", updated_at: new Date().toISOString() })
         .eq("id", request.grade_id);
@@ -113,14 +120,14 @@ export async function POST(
 
       // Notify student via Brevo
       await sendBrevoEmail({
-        to: (request.profiles as any)?.email ?? request.student_grades.user_id,
+        to: studentEmail,
         subject: "Skulpply — Grade Unlock Approved",
         body: `Your grade unlock request has been approved. You now have one edit window to correct your grades. After editing, your grades will be re-locked. Reason: ${body.reason ?? "—"}`,
       });
     } else {
       // Notify student of rejection
       await sendBrevoEmail({
-        to: (request.profiles as any)?.email ?? request.student_grades.user_id,
+        to: studentEmail,
         subject: "Skulpply — Grade Unlock Rejected",
         body: `Your grade unlock request was rejected. Your grades remain locked. Reason: ${body.reason ?? "—"}`,
       });
