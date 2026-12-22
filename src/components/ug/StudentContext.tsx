@@ -3,6 +3,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   useCallback,
   type ReactNode,
@@ -45,9 +46,14 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     locked_at: null,
     id: "mock-student-1",
     user_id: "mock-user-1",
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
+    created_at: "",
+    updated_at: "",
   });
+
+  useEffect(() => {
+    const now = new Date().toISOString();
+    setStudent((prev) => ({ ...prev, created_at: now, updated_at: now }));
+  }, []);
   const [lockState, setLockState] = useState<
     "draft" | "submitted" | "locked" | "unlock_requested" | "admin_unlocked"
   >("draft");
