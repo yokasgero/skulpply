@@ -7,9 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "build:cf": "next build",
-    "deploy:cf": "npx wrangler pages deploy .next --project-name skulpply --compatibility-date 2026-12-22",
-    "deploy:cf:prod": "npm run build:cf && npx wrangler pages deploy .next --project-name skulpply --compatibility-date 2026-12-22"
+    "build:cf": "node scripts/build-cloudflare.mjs",
+    "preview:cf": "npm run build:cf && opennextjs-cloudflare preview",
+    "deploy:cf": "npm run build:cf && opennextjs-cloudflare deploy",
+    "deploy:cf:prod": "npm run deploy:cf"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -25,6 +26,7 @@
     "wrangler": "^4.177.0"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/gsap": "^1.20.2",
     "@types/node": "^20",

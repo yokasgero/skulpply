@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -10,8 +11,6 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // Cloudflare Pages compatibility
-  output: "standalone",
   // Disable images remote patterns restriction for flexibility
   images: {
     domains: [],
@@ -26,3 +25,5 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
+initOpenNextCloudflareForDev();
