@@ -3,23 +3,18 @@
 import {
   useState,
   useCallback,
-  useMemo,
-  useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
 
 import {
-  MOCK_UNIVERSITIES,
   MOCK_COURSES,
   MOCK_UNIVERSITY_BY_ID,
   OLEVEL_GRADES_OLD,
   ALEVEL_GRADES,
   SUBSIDIARY_GRADES,
   SITTING_YEARS,
-  AWARD_LEVELS,
-  FEMALE_BONUS,
   computeCourseWeight,
   qualifiesFor,
+  type MockStudentGrade,
 } from "@/lib/mock-data";
 
 /** -------- Types -------- */
@@ -33,7 +28,6 @@ interface GradeFormData {
   olevel: Record<string, string>;
   alevel: Record<string, string>;
   subsidiary: Record<string, string>;
-  alevel_year: number | "";
 }
 
 interface FormErrors {
@@ -47,8 +41,6 @@ interface FormErrors {
 /** -------- Component -------- */
 
 export default function GradeEntryForm() {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
   const [lockState, setLockState] = useState<
     "draft" | "submitted" | "locked" | "unlock_requested" | "admin_unlocked"
   >("draft");
@@ -56,7 +48,6 @@ export default function GradeEntryForm() {
     Record<string, { totalWeight: number; breakdown: string[] }> | null
   >(null);
   const [teaserCount, setTeaserCount] = useState<number>(0);
-  const [paid, setPaid] = useState<boolean>(false);
 
   const [form, setForm] = useState<GradeFormData>({
     curriculum_type: "old",
@@ -65,7 +56,6 @@ export default function GradeEntryForm() {
     olevel: {},
     alevel: {},
     subsidiary: {},
-    alevel_year: "",
   });
 
   const [errors, setErrors] = useState<FormErrors>({});
@@ -111,12 +101,19 @@ export default function GradeEntryForm() {
 
   const computeAllWeights = useCallback(() => {
     if (!form.sitting_year) return;
-    const student: any = {
+    const student: MockStudentGrade & { gender?: string } = {
+      id: "sample-student",
+      user_id: "sample-user",
       curriculum_type: form.curriculum_type,
-      gender: form.gender,
       olevel_json: form.olevel,
       alevel_json: form.alevel,
-      alevel_year: Number(form.alevel_year) || undefined,
+      alevel_year: Number(form.sitting_year) || null,
+      lock_state: "draft",
+      computed_weights_json: null,
+      locked_at: null,
+      created_at: "",
+      updated_at: "",
+      gender: form.gender || undefined,
     };
 
     const weights: Record<string, { totalWeight: number; breakdown: string[] }> = {};
@@ -153,21 +150,8 @@ export default function GradeEntryForm() {
 
     setComputedWeights(weights);
     setTeaserCount(count);
-    startTransition(() => {
-      setLockState("submitted");
-    });
+    setLockState("submitted");
   }, [form]);
-
-  const handlePay = useCallback(() => {
-    if (!validate()) return;
-    computeAllWeights();
-    // Simulate DGateway UGX 5,000 payment webhook → locks grades
-    startTransition(() => {
-      setPaid(true);
-      setLockState("locked");
-    });
-    router.push("/ug/course-matches");
-  }, [validate, computeAllWeights, router]);
 
   const handlePreview = useCallback(() => {
     if (!validate()) return;
@@ -182,12 +166,10 @@ export default function GradeEntryForm() {
       olevel: {},
       alevel: {},
       subsidiary: {},
-      alevel_year: "",
     });
     setErrors({});
     setComputedWeights(null);
     setTeaserCount(0);
-    setPaid(false);
     setLockState("draft");
   }, []);
 
@@ -245,19 +227,19 @@ export default function GradeEntryForm() {
       </div>
 
       {/* Teaser preview (shown before payment) */}
-      {!paid && computedWeights && (
+      {computedWeights && (
         <div
           className="rounded-xl border border-emerald/20 bg-emerald/5 p-4 mb-6"
         >
           <div className="flex items-center justify-between mb-2">
             <h3 className="font-semibold text-deep-navy">Teaser Preview</h3>
             <span className="text-xs font-bold text-emerald tabular-nums">
-              {teaserCount} programmes you may qualify for
+              {teaserCount} sample programmes
             </span>
           </div>
           <p className="text-sm text-muted-foreground">
-            Full course matches (weight vs. cut-off, tuition, duration) are
-            unlocked after the UGX 5,000 DGateway payment.
+            Demonstration only: these are sample records, not verified admissions data.
+            Payment and course unlocking are not connected yet.
           </p>
         </div>
       )}
@@ -265,7 +247,6 @@ export default function GradeEntryForm() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          handlePay();
         }}
         className="space-y-6"
       >
@@ -494,37 +475,28 @@ export default function GradeEntryForm() {
           </button>
 
           <div className="flex items-center gap-4">
-            {!paid ? (
-              <button
-                type="button"
-                onClick={handlePreview}
-                disabled={isLocked || Object.values(form.alevel).filter(Boolean).length < 2}
-                className="px-4 py-2 rounded-md border border-border bg-background hover:bg-muted/50 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Preview Matches (Free Teaser)
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={handlePreview}
+              disabled={isLocked || Object.values(form.alevel).filter(Boolean).length < 2}
+              className="px-4 py-2 rounded-md border border-border bg-background hover:bg-muted/50 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Preview Matches (Sample)
+            </button>
 
             <button
-              type="submit"
-              disabled={isLocked}
+              type="button"
+              disabled
               className="px-6 py-2.5 rounded-xl bg-deep-navy text-light-canvas font-semibold shadow-lg shadow-deep-navy/20 hover:bg-deep-navy/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isLocked ? "Grades Locked" : paid ? "Paid — Unlocked" : "Pay UGX 5,000 & Unlock Matches (DGateway)"}
+              DGateway checkout unavailable
             </button>
           </div>
         </div>
       </form>
-
-      {paid && (
-        <div className="rounded-xl border border-emerald/20 bg-emerald/5 p-4 mt-6">
-          <h3 className="font-semibold text-deep-navy">Payment Complete</h3>
-          <p className="text-sm text-emerald-800 mt-1">
-            DGateway UGX 5,000 received. Your grades are now locked and your full
-            course matches are unlocked. Go to Course Matches to view them.
-          </p>
-        </div>
-      )}
+      <p className="text-xs text-muted-foreground" role="status">
+        Checkout and verified course data are not connected yet; no payment will be taken.
+      </p>
     </div>
   );
 }
