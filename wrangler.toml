@@ -7,9 +7,10 @@ compatibility_flags = ["nodejs_compat"]
 
 # Pages build settings
 [build]
-command = "npm run build"
+command = "npm run build:cf"
 functions = "src/functions"
 publish = ".next"
+pages_build_output_dir = ".next"
 
 # Environment variables (set in Cloudflare Pages dashboard):
 # NEXT_PUBLIC_SUPABASE_URL
