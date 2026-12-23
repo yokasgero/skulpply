@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 /**
  * PricingCard — Dual entry/pricing card shown at the landing-page exit.
  * Per Master Spec Section 8: UGX 5,000 vs. $5/mo · $50/yr, fully bidirectional.
@@ -42,7 +44,7 @@ export default function PricingCard({
         {note}
       </p>
       <div className="mt-4">
-        <a
+        <Link
           href={href}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
             isDark
@@ -51,7 +53,7 @@ export default function PricingCard({
           }`}
         >
           Get Started <span aria-hidden="true">→</span>
-        </a>
+        </Link>
       </div>
     </div>
   );

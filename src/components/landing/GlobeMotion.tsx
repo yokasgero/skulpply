@@ -7,6 +7,7 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
+import Link from "next/link";
 import gsap, { ScrollTrigger, MotionPathPlugin } from "gsap/all";
 import Lenis from "lenis";
 
@@ -199,12 +200,12 @@ export default function GlobeMotion() {
             <h1 className="text-5xl font-bold tracking-tight text-white sm:text-7xl">Know your <span className="text-emerald-300">fate.</span></h1>
             <p className="mx-auto max-w-xl text-base leading-7 text-slate-200 sm:text-lg">Find the university courses you qualify for and discover verified opportunities built for your next step.</p>
             <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row">
-              <a href="/ug/grade-entry" className="interactive-press rounded-full bg-emerald px-7 py-3.5 font-bold text-deep-navy shadow-[0_0_42px_rgba(16,185,129,.35)] hover:bg-emerald/90">
+              <Link href="/ug/grade-entry" className="interactive-press rounded-full bg-emerald px-7 py-3.5 font-bold text-deep-navy shadow-[0_0_42px_rgba(16,185,129,.35)] hover:bg-emerald/90">
                 Know Your Fate <span aria-hidden="true">→</span>
-              </a>
-              <a href="/global" className="interactive-press rounded-xl border border-white/20 bg-white/5 px-6 py-3.5 font-semibold text-white backdrop-blur transition-colors hover:bg-white/10">
+              </Link>
+              <Link href="/global" className="interactive-press rounded-xl border border-white/20 bg-white/5 px-6 py-3.5 font-semibold text-white backdrop-blur transition-colors hover:bg-white/10">
                 Explore international
-              </a>
+              </Link>
             </div>
           </div>
           <div className="mt-8 flex flex-wrap justify-center gap-3 text-xs text-slate-100/90">
@@ -216,6 +217,28 @@ export default function GlobeMotion() {
             ))}
           </div>
         </div>
+        <section className="relative z-10 mx-auto mt-8 w-full max-w-6xl rounded-3xl border border-white/10 bg-[#071324]/70 p-5 text-white shadow-2xl backdrop-blur-xl sm:p-7">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Choose your pathway</p>
+              <h2 className="mt-1 text-xl font-bold sm:text-2xl">A clear next step, at your pace</h2>
+            </div>
+            <p className="max-w-md text-xs leading-5 text-slate-300">Prefer to skip the scroll tour? Jump straight into a student workspace or compare plans here.</p>
+          </div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {STOPS.map((stop, index) => (
+              <article key={stop.num} className="fallback-feature rounded-2xl border border-white/10 bg-white/[0.045] p-4" style={{ animationDelay: `${index * 70}ms` }}>
+                <span className="text-[10px] font-bold tracking-[0.14em] text-emerald-200">{stop.num} / 05</span>
+                <h3 className="mt-2 text-sm font-bold">{stop.label}</h3>
+                <p className="mt-1.5 text-xs leading-5 text-slate-300">{stop.body}</p>
+              </article>
+            ))}
+          </div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <PricingCard label="Ugandan Course Matching" price="UGX 5,000" note="One-time · mobile money" href="/ug/grade-entry" color="deep-navy" text="light-canvas" />
+            <PricingCard label="Verified Basket" price="$5 / mo · $50 / yr" note="Plus taxes & fees · card payment" href="/global/subscription" color="deep-navy" text="light-canvas" />
+          </div>
+        </section>
       </div>
     );
   }
@@ -306,16 +329,20 @@ export default function GlobeMotion() {
           <p className="mx-auto mb-6 max-w-xl text-base leading-7 text-slate-200 sm:text-lg">
             Course matches and verified opportunities for Ugandan and international students.
           </p>
-          <a
+          <Link
             href="/ug/grade-entry"
             className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-emerald px-8 py-3.5 font-bold text-dark-canvas shadow-[0_0_42px_rgba(16,185,129,.35)] transition-colors hover:bg-emerald/90"
           >
             Know Your Fate <span aria-hidden="true">→</span>
-          </a>
+          </Link>
           </div>
           <div className="pointer-events-none absolute left-[8%] top-[34%] hidden rounded-full border border-white/15 bg-[#071324]/75 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur md:block">Course matches</div>
           <div className="pointer-events-none absolute right-[5%] top-[42%] hidden rounded-full border border-white/15 bg-[#071324]/75 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur md:block">Verified scholarships</div>
           <div className="pointer-events-none absolute bottom-[13%] left-1/2 hidden -translate-x-1/2 rounded-full border border-white/15 bg-[#071324]/75 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur md:block">Fellowships &amp; boot camps</div>
+          </div>
+          <div aria-hidden="true" className="scroll-cue fixed bottom-7 left-1/2 z-30 -translate-x-1/2 text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-white/70" style={{ opacity: showEnter ? 1 : 0 }}>
+            <span className="mx-auto mb-1 block h-5 w-px bg-gradient-to-b from-emerald-300 to-transparent" />
+            Scroll to explore
           </div>
         </div>
 
@@ -331,11 +358,15 @@ export default function GlobeMotion() {
                 pointerEvents: visible ? "auto" : "none",
               }}
               data-stop={stop.num}
+              aria-hidden={!visible}
             >
               <div className="max-w-xl rounded-3xl border border-white/10 bg-[#071324]/65 px-8 py-7 text-center shadow-2xl backdrop-blur-xl">
                 <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-slate-900/70 px-4 py-1.5 text-xs font-bold text-emerald-300">
                   <span className="h-2 w-2 rounded-full bg-emerald-300" />
                   {stop.num} / 05
+                </div>
+                <div className="mb-5 flex gap-1.5" aria-hidden="true">
+                  {STOPS.map((item, index) => <span key={item.num} className={`h-1 flex-1 rounded-full ${index <= i ? "bg-emerald-300" : "bg-white/15"}`} />)}
                 </div>
                 <h2 className="mb-3 text-3xl font-bold text-white sm:text-4xl">
                   {stop.label}

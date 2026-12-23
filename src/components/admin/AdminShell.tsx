@@ -5,11 +5,7 @@ import { usePathname } from "next/navigation";
 
 const SECTIONS = [
   { label: "Overview", id: "overview" },
-  { label: "AI Scraper Queue", id: "scraper-queue" },
-  { label: "Opportunities", id: "opportunities" },
-  { label: "Flagged Links", id: "flagged-links" },
   { label: "Grade Unlock Requests", id: "unlock-requests" },
-  { label: "Rules Config", id: "rules-config" },
   { label: "Payments & Audit Log", id: "payments-audit" },
 ] as const;
 
@@ -33,7 +29,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               key={section.id}
               href={`${pathname}#${section.id}`}
               className={`tab-indicator block rounded-xl px-3 py-2.5 text-sm font-medium ${
-                section.id === "overview"
+                  section.id === "overview"
                   ? "bg-white/10 text-white shadow-sm shadow-black/10"
                   : "text-white/65 hover:translate-x-0.5 hover:bg-white/10 hover:text-white"
               }`}
@@ -43,8 +39,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           ))}
         </nav>
         <div className="border-t border-white/10 p-4">
-          <p className="text-xs font-semibold text-white">Preview workspace</p>
-          <p className="mt-1 text-[11px] leading-5 text-white/55">Actions are disabled until admin data is connected.</p>
+          <p className="text-xs font-semibold text-white">Review workspace</p>
+          <p className="mt-1 text-[11px] leading-5 text-white/55">Open requests and payment records in one place.</p>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -55,7 +51,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <p className="mt-0.5 text-sm font-semibold text-deep-navy">Review before publication</p>
             </div>
             <span className="rounded-full border border-amber/30 bg-amber/10 px-3 py-1.5 text-xs font-semibold text-amber-800">
-              Demo view · no live data
+              Admin operations
             </span>
           </div>
         </header>
