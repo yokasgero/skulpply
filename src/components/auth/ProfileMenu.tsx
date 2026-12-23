@@ -70,6 +70,10 @@ export default function ProfileMenu() {
 
   useEffect(() => {
     let mounted = true;
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+      setLoading(false);
+      return;
+    }
     void (async () => {
       try {
         const currentUser = await getCurrentUser();
@@ -200,6 +204,7 @@ export default function ProfileMenu() {
     [links, search],
   );
   const isAuthRoute = pathname.startsWith("/auth");
+  const isLandingRoute = pathname === "/" || pathname === "/landing";
   const roleLabel = role.replaceAll("_", " ");
   const settingsHref = role === "intl_student" ? "/global/subscription" : "/ug/settings";
   const initials = (user?.email?.[0] ?? "S").toUpperCase();
@@ -215,14 +220,47 @@ export default function ProfileMenu() {
   }
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-border bg-card/95 text-foreground shadow-sm shadow-slate-950/[0.04] backdrop-blur-xl">
+    <header
+      className={`fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl ${
+        isLandingRoute && !user
+          ? "border-white/10 bg-[#071324]/75 text-white shadow-lg shadow-slate-950/20"
+          : "border-border bg-card/95 text-foreground shadow-sm shadow-slate-950/[0.04]"
+      }`}
+    >
       <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-3 sm:px-5 lg:px-7">
-        <Link href="/" aria-label="Skulpply home" className="flex shrink-0 items-center gap-2">
+        <Link href="/" aria-label="Skulpply home" className="flex shrink-0 items-center gap-2.5">
           <BrandMark />
-          <span className="hidden text-sm font-extrabold tracking-tight text-deep-navy sm:inline">
-            Skulpply
+          <span className="hidden sm:block">
+            <span className={`block text-sm font-extrabold tracking-tight ${isLandingRoute && !user ? "text-white" : "text-deep-navy"}`}>
+              Skulpply
+            </span>
+            {isLandingRoute && (
+              <span className="block text-[10px] font-medium leading-none text-slate-300">
+                Education Tech Platform
+              </span>
+            )}
           </span>
         </Link>
+
+        {isLandingRoute && !user && (
+          <nav aria-label="Landing navigation" className="mx-auto hidden items-center gap-6 md:flex">
+            {[
+              { label: "Matches", href: "/ug/course-matches" },
+              { label: "Scholarships", href: "/ug/verified-basket" },
+              { label: "Universities", href: "/ug/grade-entry" },
+              { label: "Pricing", href: "/#pricing" },
+              { label: "Resources", href: "/global" },
+            ].map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
+                className="text-xs font-medium text-slate-200 transition-colors hover:text-emerald-300"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         {user && (
           <nav aria-label="Workspace" className="hidden items-center gap-1 lg:flex">
@@ -248,7 +286,7 @@ export default function ProfileMenu() {
           </nav>
         )}
 
-        {!isAuthRoute && (
+        {!isAuthRoute && !(isLandingRoute && !user) && (
           <div ref={searchRootRef} className="relative ml-auto w-auto sm:w-full sm:max-w-[min(34vw,420px)]">
               <label htmlFor="workspace-search" className="sr-only">
               Search workspace pages
@@ -423,14 +461,24 @@ export default function ProfileMenu() {
               )}
             </div>
           ) : (
-            <nav aria-label="Account" className="flex items-center gap-1.5">
+            <nav aria-label="Account" className="flex items-center gap-2">
               {!isAuthRoute && (
                 <>
-                  <Link href="/auth/sign-in" className="rounded-lg px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted/50 hover:text-foreground">
-                    Sign in
+                  <Link
+                    href="/auth/sign-in"
+                    className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                      isLandingRoute
+                        ? "border border-white/15 bg-white/5 text-white hover:bg-white/10"
+                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                    }`}
+                  >
+                    Sign In
                   </Link>
-                  <Link href="/auth/sign-up" className="interactive-press rounded-lg bg-emerald px-3.5 py-2 text-xs font-bold text-deep-navy shadow-sm shadow-emerald/15 hover:bg-emerald/90">
-                    Get started
+                  <Link
+                    href="/auth/sign-up"
+                    className="interactive-press rounded-full bg-emerald px-4 py-1.5 text-xs font-bold text-[#0f2a4a] shadow-sm shadow-emerald/25 hover:bg-emerald/90"
+                  >
+                    Get Matched
                   </Link>
                 </>
               )}

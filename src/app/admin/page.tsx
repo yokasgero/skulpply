@@ -3,40 +3,655 @@
 import { useCallback, useEffect, useState } from "react";
 
 type UnlockRequest = { id: string; reason: string; created_at: string; student_email: string };
-type Overview = { metrics: { pending_university_updates: number | null; verified_opportunities: number; suspicious_link_reports: number; grade_unlock_requests: number }; requests: UnlockRequest[]; payments: { id: string; rail: string; purpose: string; amount: number; currency: string; status: string; external_ref: string; created_at: string }[] };
+type Overview = {
+  metrics: {
+    pending_university_updates: number | null;
+    verified_opportunities: number;
+    suspicious_link_reports: number;
+    grade_unlock_requests: number;
+  };
+  requests: UnlockRequest[];
+  payments: {
+    id: string;
+    rail: string;
+    purpose: string;
+    amount: number;
+    currency: string;
+    status: string;
+    external_ref: string;
+    created_at: string;
+  }[];
+};
+
+type OpportunityRow = {
+  id: string;
+  type: string;
+  title: string;
+  provider: string;
+  official_domain: string;
+  apply_url: string;
+  eligible_countries: string[];
+  deadline: string | null;
+  status: "pending" | "approved" | "archived";
+};
+
+type FlaggedRow = {
+  id: string;
+  opportunity_id: string;
+  reason: string;
+  created_at: string;
+  opportunities?: {
+    title?: string;
+    official_domain?: string;
+    apply_url?: string;
+  } | null;
+};
+
+type WeightRuleRow = {
+  id: string;
+  curriculum_type: "old" | "new";
+  level: string;
+  grade_code: string;
+  weight_value: number;
+  female_bonus: number;
+  effective_year: string;
+  is_active: boolean;
+};
+
+type UniversityRow = {
+  id: string;
+  nche_code: string | null;
+  name: string;
+  type: "public" | "private";
+  district: string | null;
+};
+
+type WorkspaceData = {
+  pending_opportunities: OpportunityRow[];
+  opportunities: OpportunityRow[];
+  flagged_links: FlaggedRow[];
+  weighting_rules: WeightRuleRow[];
+  universities: UniversityRow[];
+  courses: { id: string; name: string }[];
+};
+
+const FALLBACK_PUBLIC_UNIVERSITIES: UniversityRow[] = [
+  { id: "MAK", nche_code: "MAK", name: "Makerere University", type: "public", district: "Kampala" },
+  { id: "MUST", nche_code: "MUST", name: "Mbarara University of Science and Technology", type: "public", district: "Mbarara" },
+  { id: "KYU", nche_code: "KYU", name: "Kyambogo University", type: "public", district: "Kampala" },
+  { id: "GU", nche_code: "GU", name: "Gulu University", type: "public", district: "Gulu" },
+  { id: "BUST", nche_code: "BUST", name: "Busitema University", type: "public", district: "Busia" },
+  { id: "MUNI", nche_code: "MUNI", name: "Muni University", type: "public", district: "Arua" },
+  { id: "KAB", nche_code: "KAB", name: "Kabale University", type: "public", district: "Kabale" },
+  { id: "LIU", nche_code: "LIU", name: "Lira University", type: "public", district: "Lira" },
+  { id: "SU", nche_code: "SU", name: "Soroti University", type: "public", district: "Soroti" },
+  { id: "MMU", nche_code: "MMU", name: "Mountains of the Moon University", type: "public", district: "Fort Portal" },
+];
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState<Overview | null>(null);
+  const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
+  const [universitySearch, setUniversitySearch] = useState("");
+
   const load = useCallback(async () => {
-    const response = await fetch("/api/admin/overview");
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error ?? "Could not load dashboard");
-    setData(result);
+    const [overviewRes, workspaceRes] = await Promise.all([
+      fetch("/api/admin/overview"),
+      fetch("/api/admin/workspace"),
+    ]);
+    const overviewJson = await overviewRes.json();
+    if (!overviewRes.ok) throw new Error(overviewJson.error ?? "Could not load dashboard");
+    setData(overviewJson);
+
+    if (workspaceRes.ok) {
+      const wsJson = await workspaceRes.json();
+      setWorkspace(wsJson);
+    }
   }, []);
-  useEffect(() => { load().catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load dashboard")); }, [load]);
-  async function review(id: string, action: "approve" | "reject") {
-    setBusy(id); setError("");
+
+  useEffect(() => {
+    load().catch((e: unknown) =>
+      setError(e instanceof Error ? e.message : "Could not load dashboard"),
+    );
+  }, [load]);
+
+  async function reviewUnlock(id: string, action: "approve" | "reject") {
+    setBusy(id);
+    setError("");
+    setNotice("");
     try {
-      const response = await fetch(`/api/admin/unlock-requests/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      const response = await fetch(`/api/admin/unlock-requests/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Review failed");
+      setNotice(`Grade unlock request ${action}d and Brevo notification queued.`);
       await load();
-    } catch (e) { setError(e instanceof Error ? e.message : "Review failed"); }
-    finally { setBusy(""); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Review failed");
+    } finally {
+      setBusy("");
+    }
   }
+
+  async function reviewOpportunity(id: string, status: "approved" | "archived") {
+    setBusy(id);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(`/api/admin/opportunities/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "Update failed");
+      setNotice(`Opportunity marked as ${status}.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Update failed");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function resolveFlag(
+    flag: FlaggedRow,
+    resolution: "suspended" | "safe" | "banned_domain",
+  ) {
+    setBusy(flag.id);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch(`/api/admin/flagged-links/${flag.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resolution, opportunity_id: flag.opportunity_id }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "Resolution failed");
+      setNotice(`Flagged link resolved as ${resolution.replace("_", " ")}.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Resolution failed");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function toggleRule(rule: WeightRuleRow) {
+    setBusy(rule.id);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch("/api/admin/rules", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: rule.id, is_active: !rule.is_active }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "Rule update failed");
+      setNotice(`Rule ${rule.curriculum_type.toUpperCase()} ${rule.grade_code} updated.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Rule update failed");
+    } finally {
+      setBusy("");
+    }
+  }
+
   const metrics = [
     ["Pending university updates", data?.metrics.pending_university_updates ?? "—"],
     ["Verified opportunities", data?.metrics.verified_opportunities ?? "—"],
     ["Suspicious-link reports", data?.metrics.suspicious_link_reports ?? "—"],
     ["Grade unlock requests", data?.metrics.grade_unlock_requests ?? "—"],
   ];
-  return <div className="space-y-6">
-    <header><p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald">Operations</p><h2 className="mt-1 text-2xl font-bold text-deep-navy sm:text-3xl">Admin &amp; Verification Dashboard</h2><p className="mt-2 text-sm text-muted-foreground">Review student edit requests and monitor connected records.</p></header>
-    {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
-    <section id="overview" aria-label="Operations overview" className="grid scroll-mt-32 gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics.map(([label, value]) => <article key={label} className="card-lift rounded-2xl border border-border bg-card p-5"><p className="text-xs font-semibold text-muted-foreground">{label}</p><p className="mt-3 text-3xl font-bold tabular-nums text-deep-navy">{value}</p></article>)}</section>
-    <section id="unlock-requests" className="rounded-2xl border border-border bg-card"><header className="border-b border-border p-5"><h3 className="font-bold text-deep-navy">Grade unlock requests</h3><p className="mt-1 text-xs text-muted-foreground">Approval grants exactly one correction window.</p></header>{!data ? <p className="p-6 text-sm text-muted-foreground">Loading requests…</p> : data.requests.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No requests waiting for review.</p> : <ul className="divide-y divide-border">{data.requests.map((item) => <li key={item.id} className="p-5"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold text-deep-navy">{item.student_email || "Student"}</p><time className="text-xs text-muted-foreground">{new Date(item.created_at).toLocaleString()}</time></div><p className="mt-3 text-sm leading-6 text-foreground">{item.reason}</p><div className="mt-4 flex gap-2"><button disabled={Boolean(busy)} onClick={() => review(item.id, "approve")} className="rounded-lg bg-emerald px-4 py-2 text-xs font-bold text-deep-navy disabled:opacity-50">{busy === item.id ? "Saving…" : "Approve edit"}</button><button disabled={Boolean(busy)} onClick={() => review(item.id, "reject")} className="rounded-lg border border-border px-4 py-2 text-xs font-semibold disabled:opacity-50">Reject</button></div></li>)}</ul>}</section>
-    <section id="payments-audit" className="rounded-2xl border border-border bg-card"><header className="border-b border-border p-5"><h3 className="font-bold text-deep-navy">Recent payment ledger</h3></header>{!data?.payments.length ? <p className="p-6 text-sm text-muted-foreground">No payment records found.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs"><thead className="bg-background text-muted-foreground"><tr>{["Date", "Purpose", "Rail", "Amount", "Status", "Reference"].map((title) => <th key={title} className="px-4 py-3 font-semibold">{title}</th>)}</tr></thead><tbody>{data.payments.map((payment) => <tr key={payment.id} className="border-t border-border"><td className="px-4 py-3">{new Date(payment.created_at).toLocaleDateString()}</td><td className="px-4 py-3">{payment.purpose}</td><td className="px-4 py-3">{payment.rail}</td><td className="px-4 py-3">{payment.currency} {payment.amount}</td><td className="px-4 py-3">{payment.status}</td><td className="px-4 py-3">{payment.external_ref}</td></tr>)}</tbody></table></div>}</section>
-  </div>;
+
+  const universities = workspace?.universities?.length
+    ? workspace.universities
+    : FALLBACK_PUBLIC_UNIVERSITIES;
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald">Operations</p>
+        <h2 className="mt-1 text-2xl font-bold text-deep-navy sm:text-3xl">
+          Admin &amp; Verification Dashboard
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Manage AI-extracted university data, verification pipelines, flagged links, rules config, and student unlocks.
+        </p>
+      </header>
+
+      {error && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="rounded-xl border border-emerald/30 bg-emerald/10 p-4 text-sm text-emerald-800">
+          {notice}
+        </p>
+      )}
+
+      {/* 1. Overview KPI Cards */}
+      <section id="overview" aria-label="Operations overview" className="grid scroll-mt-32 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {metrics.map(([label, value]) => (
+          <article key={String(label)} className="card-lift rounded-2xl border border-border bg-card p-5">
+            <p className="text-xs font-semibold text-muted-foreground">{label}</p>
+            <p className="mt-3 text-3xl font-bold tabular-nums text-deep-navy">{value}</p>
+          </article>
+        ))}
+      </section>
+
+      {/* 2. AI Scraper Queue */}
+      <section id="scraper-queue" className="scroll-mt-32 rounded-2xl border border-border bg-card">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-5">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald">Source review</p>
+            <h3 className="mt-1 font-bold text-deep-navy">AI scraper queue</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Pending extractions staged by the Python scraper worker. Nothing goes live until approved.
+            </p>
+          </div>
+          <span className="rounded-full bg-amber/10 px-3 py-1 text-xs font-semibold text-amber-800">
+            {workspace?.pending_opportunities.length ?? 0} pending review
+          </span>
+        </header>
+        {!workspace?.pending_opportunities.length ? (
+          <div className="p-8 text-center text-sm text-muted-foreground">
+            No pending AI scraper items in the queue.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-xs">
+              <thead className="bg-background text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Title &amp; Provider</th>
+                  <th className="px-4 py-3 font-semibold">Type</th>
+                  <th className="px-4 py-3 font-semibold">Domain</th>
+                  <th className="px-4 py-3 font-semibold">Source</th>
+                  <th className="px-4 py-3 font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {workspace.pending_opportunities.map((opp) => (
+                  <tr key={opp.id} className="border-t border-border">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-foreground">{opp.title}</p>
+                      <p className="text-muted-foreground">{opp.provider}</p>
+                    </td>
+                    <td className="px-4 py-3 capitalize">{opp.type}</td>
+                    <td className="px-4 py-3 font-mono">{opp.official_domain}</td>
+                    <td className="px-4 py-3">
+                      <a
+                        href={opp.apply_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-emerald hover:underline"
+                      >
+                        View Source ↗
+                      </a>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy === opp.id}
+                          onClick={() => void reviewOpportunity(opp.id, "approved")}
+                          className="rounded-lg bg-emerald px-3 py-1.5 font-bold text-[#0f2a4a] disabled:opacity-50"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy === opp.id}
+                          onClick={() => void reviewOpportunity(opp.id, "archived")}
+                          className="rounded-lg border border-border px-3 py-1.5 font-semibold disabled:opacity-50"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* 3. Universities & Courses */}
+      <section id="universities-courses" className="scroll-mt-32 rounded-2xl border border-border bg-card">
+        <header className="border-b border-border p-5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald">Academic catalogue</p>
+          <h3 className="mt-1 font-bold text-deep-navy">Universities &amp; courses</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            NCHE accreditation, course eligibility, tuition and previous-intake cut-offs.
+          </p>
+        </header>
+        <div className="grid gap-3 p-5 sm:grid-cols-3">
+          {[
+            [String(universities.filter((u) => u.type === "public").length), "Public PUJAB universities"],
+            [String(universities.length), "Loaded institutions"],
+            [String(workspace?.courses.length ?? 0), "Verified course records"],
+          ].map(([value, label]) => (
+            <div key={label} className="rounded-xl border border-border bg-background p-4">
+              <p className="text-2xl font-bold tabular-nums text-deep-navy">{value}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{label}</p>
+            </div>
+          ))}
+        </div>
+        <div className="border-t border-border p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h4 className="text-sm font-semibold text-deep-navy">Accredited institutions</h4>
+            <label className="sr-only" htmlFor="university-search">Filter universities</label>
+            <input
+              id="university-search"
+              value={universitySearch}
+              onChange={(event) => setUniversitySearch(event.target.value)}
+              placeholder="Filter universities"
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm sm:w-64"
+            />
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full min-w-[560px] text-left text-xs">
+              <thead className="bg-background text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Institution</th>
+                  <th className="px-4 py-3 font-semibold">NCHE code</th>
+                  <th className="px-4 py-3 font-semibold">District</th>
+                  <th className="px-4 py-3 font-semibold">Type</th>
+                </tr>
+              </thead>
+              <tbody>
+                {universities
+                  .filter((u) =>
+                    `${u.name} ${u.nche_code ?? ""} ${u.district ?? ""}`
+                      .toLowerCase()
+                      .includes(universitySearch.toLowerCase()),
+                  )
+                  .map((u) => (
+                    <tr key={u.id} className="border-t border-border">
+                      <td className="px-4 py-3 font-medium text-deep-navy">{u.name}</td>
+                      <td className="px-4 py-3 font-mono text-muted-foreground">{u.nche_code ?? "—"}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{u.district ?? "—"}</td>
+                      <td className="px-4 py-3">
+                        <span className="rounded-full bg-emerald/10 px-2 py-1 font-semibold capitalize text-emerald-800">
+                          {u.type}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Opportunities Manager */}
+      <section id="opportunities" className="scroll-mt-32 rounded-2xl border border-border bg-card">
+        <header className="border-b border-border p-5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald">Verified basket</p>
+          <h3 className="mt-1 font-bold text-deep-navy">Opportunities manager</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Scholarships, fellowships and IT boot camps, filtered by eligible country.
+          </p>
+        </header>
+        {!workspace?.opportunities.length ? (
+          <p className="p-6 text-sm text-muted-foreground">No opportunities stored yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-xs">
+              <thead className="bg-background text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Title</th>
+                  <th className="px-4 py-3 font-semibold">Type</th>
+                  <th className="px-4 py-3 font-semibold">Countries</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {workspace.opportunities.slice(0, 20).map((opp) => (
+                  <tr key={opp.id} className="border-t border-border">
+                    <td className="px-4 py-3 font-medium text-foreground">{opp.title}</td>
+                    <td className="px-4 py-3 capitalize">{opp.type}</td>
+                    <td className="px-4 py-3">{opp.eligible_countries.join(", ") || "—"}</td>
+                    <td className="px-4 py-3 capitalize">{opp.status}</td>
+                    <td className="px-4 py-3">
+                      {opp.status !== "archived" ? (
+                        <button
+                          type="button"
+                          disabled={busy === opp.id}
+                          onClick={() => void reviewOpportunity(opp.id, "archived")}
+                          className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold hover:bg-muted/50"
+                        >
+                          Archive
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy === opp.id}
+                          onClick={() => void reviewOpportunity(opp.id, "approved")}
+                          className="rounded-lg bg-emerald px-2.5 py-1 text-xs font-bold text-[#0f2a4a]"
+                        >
+                          Restore
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* 5. Flagged Links */}
+      <section id="flagged-links" className="scroll-mt-32 rounded-2xl border border-border bg-card">
+        <header className="border-b border-border p-5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald">Student safety</p>
+          <h3 className="mt-1 font-bold text-deep-navy">Flagged links</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Review student suspicious-link reports: Suspend Link, Mark Safe, or Ban Domain.
+          </p>
+        </header>
+        {!workspace?.flagged_links.length ? (
+          <p className="p-6 text-sm text-muted-foreground">No unresolved suspicious-link reports.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {workspace.flagged_links.map((flag) => (
+              <li key={flag.id} className="p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-foreground">
+                    {flag.opportunities?.title ?? flag.opportunity_id}{" "}
+                    <span className="font-mono text-xs text-muted-foreground">
+                      ({flag.opportunities?.official_domain ?? "unknown domain"})
+                    </span>
+                  </p>
+                  <time className="text-xs text-muted-foreground">
+                    {new Date(flag.created_at).toLocaleString()}
+                  </time>
+                </div>
+                <p className="mt-2 text-xs text-foreground">{flag.reason}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy === flag.id}
+                    onClick={() => void resolveFlag(flag, "suspended")}
+                    className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-[#0f2a4a]"
+                  >
+                    Suspend Link
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy === flag.id}
+                    onClick={() => void resolveFlag(flag, "safe")}
+                    className="rounded-lg bg-emerald px-3 py-1.5 text-xs font-bold text-[#0f2a4a]"
+                  >
+                    Mark Safe
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy === flag.id}
+                    onClick={() => void resolveFlag(flag, "banned_domain")}
+                    className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-bold text-red-600"
+                  >
+                    Ban Domain
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* 6. Rules Config */}
+      <section id="rules-config" className="scroll-mt-32 rounded-2xl border border-border bg-card">
+        <header className="border-b border-border p-5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald">PUJAB reference</p>
+          <h3 className="mt-1 font-bold text-deep-navy">Rules config (Old D1–F9 &amp; New A–E)</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Editable database weighting rules so MoES 2027/2028 updates go live with zero code deploys.
+          </p>
+        </header>
+        {!workspace?.weighting_rules.length ? (
+          <div className="grid gap-4 p-5 lg:grid-cols-2">
+            <article className="rounded-xl border border-border bg-background p-4">
+              <h4 className="text-sm font-semibold text-deep-navy">A-Level principal points</h4>
+              <p className="mt-2 text-sm tabular-nums text-muted-foreground">A 6 · B 5 · C 4 · D 3 · E 2 · O 1 · F 0</p>
+            </article>
+            <article className="rounded-xl border border-border bg-background p-4">
+              <h4 className="text-sm font-semibold text-deep-navy">Old O-Level reference</h4>
+              <p className="mt-2 text-sm tabular-nums text-muted-foreground">D1–D2 0.3 · C3–C6 0.2 · P7–P8 0.1 · 9 0.0</p>
+            </article>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left text-xs">
+              <thead className="bg-background text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Curriculum</th>
+                  <th className="px-4 py-3 font-semibold">Level</th>
+                  <th className="px-4 py-3 font-semibold">Grade</th>
+                  <th className="px-4 py-3 font-semibold">Weight / Bonus</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {workspace.weighting_rules.map((rule) => (
+                  <tr key={rule.id} className="border-t border-border">
+                    <td className="px-4 py-2.5 uppercase font-semibold">{rule.curriculum_type}</td>
+                    <td className="px-4 py-2.5 capitalize">{rule.level}</td>
+                    <td className="px-4 py-2.5 font-mono">{rule.grade_code}</td>
+                    <td className="px-4 py-2.5 tabular-nums">
+                      {rule.level === "bonus" ? `+${rule.female_bonus}` : rule.weight_value}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <button
+                        type="button"
+                        disabled={busy === rule.id}
+                        onClick={() => void toggleRule(rule)}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          rule.is_active
+                            ? "bg-emerald/15 text-emerald"
+                            : "bg-muted/30 text-muted-foreground"
+                        }`}
+                      >
+                        {rule.is_active ? "Active" : "Inactive"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* 7. Grade Unlock Requests */}
+      <section id="unlock-requests" className="scroll-mt-32 rounded-2xl border border-border bg-card">
+        <header className="border-b border-border p-5">
+          <h3 className="font-bold text-deep-navy">Grade unlock requests</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Approval grants exactly one correction window and triggers a Brevo notification email.
+          </p>
+        </header>
+        {!data ? (
+          <p className="p-6 text-sm text-muted-foreground">Loading requests…</p>
+        ) : data.requests.length === 0 ? (
+          <p className="p-8 text-center text-sm text-muted-foreground">No requests waiting for review.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {data.requests.map((item) => (
+              <li key={item.id} className="p-5">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <p className="text-sm font-semibold text-deep-navy">{item.student_email || "Student"}</p>
+                  <time className="text-xs text-muted-foreground">
+                    {new Date(item.created_at).toLocaleString()}
+                  </time>
+                </div>
+                <p className="mt-3 text-sm leading-6 text-foreground">{item.reason}</p>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    disabled={Boolean(busy)}
+                    onClick={() => void reviewUnlock(item.id, "approve")}
+                    className="rounded-lg bg-emerald px-4 py-2 text-xs font-bold text-deep-navy disabled:opacity-50"
+                  >
+                    {busy === item.id ? "Saving…" : "Approve edit"}
+                  </button>
+                  <button
+                    disabled={Boolean(busy)}
+                    onClick={() => void reviewUnlock(item.id, "reject")}
+                    className="rounded-lg border border-border px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* 8. Payments & Audit Log */}
+      <section id="payments-audit" className="scroll-mt-32 rounded-2xl border border-border bg-card">
+        <header className="border-b border-border p-5">
+          <h3 className="font-bold text-deep-navy">Recent payment ledger</h3>
+        </header>
+        {!data?.payments.length ? (
+          <p className="p-6 text-sm text-muted-foreground">No payment records found.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] text-left text-xs">
+              <thead className="bg-background text-muted-foreground">
+                <tr>
+                  {["Date", "Purpose", "Rail", "Amount", "Status", "Reference"].map((title) => (
+                    <th key={title} className="px-4 py-3 font-semibold">{title}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.payments.map((payment) => (
+                  <tr key={payment.id} className="border-t border-border">
+                    <td className="px-4 py-3">{new Date(payment.created_at).toLocaleDateString()}</td>
+                    <td className="px-4 py-3">{payment.purpose}</td>
+                    <td className="px-4 py-3">{payment.rail}</td>
+                    <td className="px-4 py-3 tabular-nums">{payment.currency} {payment.amount}</td>
+                    <td className="px-4 py-3">{payment.status}</td>
+                    <td className="px-4 py-3 font-mono">{payment.external_ref}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
 }

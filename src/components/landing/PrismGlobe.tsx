@@ -11,10 +11,9 @@ import { OrbitControls, Stars } from "@react-three/drei";
 import * as THREE from "three";
 
 /**
- * PrismGlobe — Spinning translucent 3D prism globe.
- * Per Master Spec Section 8: a spinning translucent 3D prism globe following
- * the aurora light ribbon. Caps WebGL DPR at 1.5 on mobile; falls back to a
- * CSS/static glass globe on low-power devices or prefers-reduced-motion.
+ * PrismGlobe — Silky-smooth translucent 3D glass globe.
+ * High-segment sphere geometry with smooth shading, clearcoat iridescence,
+ * soft inner aurora core, and smooth orbital rings (zero visible polygon edges).
  */
 
 interface PrismGlobeProps {
@@ -25,7 +24,7 @@ interface PrismGlobeProps {
   fallback?: boolean;
 }
 
-const SPIN_SPEED = 0.0015;
+const SPIN_SPEED = 0.14;
 
 class GlobeErrorBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
@@ -46,38 +45,92 @@ class GlobeErrorBoundary extends Component<
   }
 }
 
-function PrismMesh({ spin }: { spin: number }) {
-  const meshRef = useRef<THREE.Group>(new THREE.Group());
+function SmoothGlobeMesh({ spin }: { spin: number }) {
+  const groupRef = useRef<THREE.Group>(null);
+  const ringARef = useRef<THREE.Mesh>(null);
+  const ringBRef = useRef<THREE.Mesh>(null);
+  const ringCRef = useRef<THREE.Mesh>(null);
 
-  useFrame(() => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
-    // Continuous slow spin around Y (and slight X wobble)
-    mesh.rotation.y += SPIN_SPEED + spin * 0.002;
-    mesh.rotation.x += SPIN_SPEED * 0.5;
+  useFrame((state) => {
+    const t = state.clock.elapsedTime;
+    if (groupRef.current) {
+      groupRef.current.rotation.y = spin + t * SPIN_SPEED;
+      groupRef.current.rotation.x = 0.16 + Math.sin(t * 0.4) * 0.06 + spin * 0.15;
+    }
+    if (ringARef.current) {
+      ringARef.current.rotation.z = t * 0.25 + spin * 0.5;
+    }
+    if (ringBRef.current) {
+      ringBRef.current.rotation.z = -t * 0.18 - spin * 0.4;
+    }
+    if (ringCRef.current) {
+      ringCRef.current.rotation.y = t * 0.12;
+    }
   });
 
-  // Translucent prism: icosahedron with glass material + wireframe edges
   return (
-    <group ref={meshRef}>
-      <icosahedronGeometry args={[1.2, 0]} />
-      <meshStandardMaterial
-        color="#10B981"
-        transparent
-        opacity={0.18}
-        side={THREE.DoubleSide}
-        flatShading
-      />
+    <group ref={groupRef}>
+      {/* Soft inner volumetric aurora core */}
       <mesh>
-        <icosahedronGeometry args={[1.32, 1]} />
-        <meshBasicMaterial
-          color="#F59E0B"
+        <sphereGeometry args={[0.92, 64, 64]} />
+        <meshStandardMaterial
+          color="#0B2E36"
+          emissive="#10B981"
+          emissiveIntensity={0.42}
+          roughness={0.35}
+          metalness={0.1}
           transparent
-          opacity={0.35}
-          wireframe
+          opacity={0.85}
         />
       </mesh>
-      <pointLight color="#10B981" intensity={2} distance={5} />
+
+      {/* Smooth outer glass/crystal sphere (no flatShading, 96x96 segments) */}
+      <mesh>
+        <sphereGeometry args={[1.16, 96, 96]} />
+        <meshPhysicalMaterial
+          color="#0EA5E9"
+          emissive="#0F2A4A"
+          emissiveIntensity={0.28}
+          transparent
+          opacity={0.34}
+          roughness={0.06}
+          metalness={0.05}
+          clearcoat={1}
+          clearcoatRoughness={0.05}
+          ior={1.45}
+          reflectivity={0.9}
+          transmission={0.55}
+        />
+      </mesh>
+
+      {/* Subtle atmospheric rim glow shell */}
+      <mesh>
+        <sphereGeometry args={[1.24, 64, 64]} />
+        <meshBasicMaterial
+          color="#10B981"
+          transparent
+          opacity={0.08}
+          side={THREE.BackSide}
+        />
+      </mesh>
+
+      {/* Smooth orbital rings */}
+      <mesh ref={ringARef} rotation={[Math.PI / 2.4, 0.28, 0]}>
+        <torusGeometry args={[1.64, 0.012, 24, 160]} />
+        <meshBasicMaterial color="#10B981" transparent opacity={0.55} />
+      </mesh>
+      <mesh ref={ringBRef} rotation={[-Math.PI / 3.1, -0.35, 0.2]}>
+        <torusGeometry args={[1.84, 0.01, 24, 160]} />
+        <meshBasicMaterial color="#F59E0B" transparent opacity={0.42} />
+      </mesh>
+      <mesh ref={ringCRef} rotation={[0.45, 0.2, Math.PI / 5]}>
+        <torusGeometry args={[1.44, 0.008, 24, 160]} />
+        <meshBasicMaterial color="#38BDF8" transparent opacity={0.32} />
+      </mesh>
+
+      <pointLight color="#10B981" intensity={2.6} distance={7} />
+      <pointLight position={[2.2, -1.4, 2]} color="#F59E0B" intensity={1.4} distance={7} />
+      <pointLight position={[-2, 1.8, 1.5]} color="#38BDF8" intensity={1.1} distance={6} />
     </group>
   );
 }
@@ -108,12 +161,6 @@ export default function PrismGlobe({
       <div className="relative grid h-[58%] w-[58%] place-items-center overflow-hidden rounded-full border border-emerald-200/50 bg-[radial-gradient(circle_at_32%_25%,rgba(110,231,183,0.65),rgba(16,185,129,0.15)_34%,rgba(15,42,74,0.78)_72%)] shadow-[inset_-18px_-14px_35px_rgba(2,6,23,0.42),inset_8px_6px_20px_rgba(255,255,255,0.15),0_0_60px_rgba(16,185,129,0.28)] backdrop-blur-md">
         <div className="absolute inset-y-0 left-[28%] w-[42%] rounded-[50%] border-x border-emerald-100/35" />
         <div className="absolute inset-x-0 top-[30%] h-[40%] rounded-[50%] border-y border-emerald-100/30" />
-        <div className="relative grid h-20 w-20 place-items-center rounded-[28px] border border-amber-200/40 bg-[#0f2a4a]/50 shadow-[0_0_32px_rgba(245,158,11,0.18)] backdrop-blur sm:h-24 sm:w-24">
-          <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" className="h-12 w-12 sm:h-14 sm:w-14">
-            <path d="M18 10h28l11 11v22L46 54H18L7 43V21L18 10Z" stroke="#FCD34D" strokeWidth="1.5" />
-            <path d="m20 23 12-7 12 7v5l-12 7-12-7v-5Zm0 14 12 7 12-7v5l-12 7-12-7v-5Z" fill="#10B981" fillOpacity=".75" />
-          </svg>
-        </div>
       </div>
     </div>
   );
@@ -129,18 +176,19 @@ export default function PrismGlobe({
         <Canvas
           dpr={[1, 1.5]}
           className="!h-full !w-full"
-          shadows
-          camera={{ position: [0, 0, 4], fov: 45 }}
+          camera={{ position: [0, 0, 4.4], fov: 45 }}
           gl={{
             powerPreference: "high-performance",
             antialias: true,
+            alpha: true,
           }}
         >
-          <ambientLight intensity={0.6} />
-          <directionalLight position={[5, 5, 5]} intensity={1.2} />
-          <PrismMesh spin={spin} />
+          <ambientLight intensity={0.75} />
+          <directionalLight position={[5, 5, 5]} intensity={1.3} color="#ffffff" />
+          <directionalLight position={[-4, -3, -2]} intensity={0.5} color="#10B981" />
+          <SmoothGlobeMesh spin={spin} />
           <OrbitControls enableZoom={false} enablePan={false} autoRotate={false} />
-          <Stars radius={120} depth={50} count={120} factor={4} saturation={0} speed={1} />
+          <Stars radius={90} depth={40} count={140} factor={3.5} saturation={0.2} speed={0.8} />
         </Canvas>
       </GlobeErrorBoundary>
     </div>

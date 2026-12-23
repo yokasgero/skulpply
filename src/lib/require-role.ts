@@ -1,7 +1,37 @@
+import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
 
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 import type { Role } from "@/lib/supabase";
+
+export async function requireAdmin() {
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return {
+      response: NextResponse.json(
+        { ok: false, error: "Authentication required" },
+        { status: 401 },
+      ),
+    };
+  }
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+  if (profile?.role !== "admin") {
+    return {
+      response: NextResponse.json(
+        { ok: false, error: "Admin only" },
+        { status: 403 },
+      ),
+    };
+  }
+  return { supabase, user };
+}
 
 function isRole(value: unknown): value is Role {
   return value === "ug_student" || value === "intl_student" || value === "admin";
@@ -14,6 +44,12 @@ const DASHBOARD_BY_ROLE: Record<Role, string> = {
 };
 
 export async function requireRole(requiredRole: Role) {
+  if (
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  ) {
+    redirect("/auth/sign-in");
+  }
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },

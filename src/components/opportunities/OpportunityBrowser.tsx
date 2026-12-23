@@ -39,8 +39,33 @@ export default function OpportunityBrowser() {
   const [reportReason, setReportReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [checkoutBusy, setCheckoutBusy] = useState<"basket_monthly" | "basket_yearly" | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  async function startBasketCheckout(purpose: "basket_monthly" | "basket_yearly") {
+    setCheckoutBusy(purpose);
+    setError("");
+    setMessage("");
+    try {
+      const res = await fetch("/api/payments/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ purpose, rail: "stripe" }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "Could not start subscription checkout.");
+      if (result.checkout_url) {
+        window.location.href = result.checkout_url;
+      } else {
+        setMessage(`Checkout session created (${result.reference}).`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start checkout.");
+    } finally {
+      setCheckoutBusy(null);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -168,6 +193,40 @@ export default function OpportunityBrowser() {
         <p role="status" className="status-enter rounded-xl border border-emerald/20 bg-emerald/5 p-4 text-sm text-emerald-800">
           {message}
         </p>
+      )}
+
+      {!loading && !subscriptionActive && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300/30 bg-amber-500/10 p-4 sm:p-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
+              DGateway · Stripe Card Rail
+            </p>
+            <p className="mt-1 text-sm font-semibold text-foreground">
+              Subscribe to unlock direct official application links
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              $5/month or $50/year (+ taxes &amp; fees added at checkout). Strictly region-filtered to your country.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={checkoutBusy !== null}
+              onClick={() => void startBasketCheckout("basket_monthly")}
+              className="interactive-press rounded-xl bg-emerald px-4 py-2 text-xs font-bold text-[#0f2a4a] hover:bg-emerald/90 disabled:opacity-50"
+            >
+              {checkoutBusy === "basket_monthly" ? "Starting…" : "Subscribe $5/mo"}
+            </button>
+            <button
+              type="button"
+              disabled={checkoutBusy !== null}
+              onClick={() => void startBasketCheckout("basket_yearly")}
+              className="interactive-press rounded-xl border border-border bg-card px-4 py-2 text-xs font-bold text-foreground hover:bg-muted/50 disabled:opacity-50"
+            >
+              {checkoutBusy === "basket_yearly" ? "Starting…" : "Subscribe $50/yr"}
+            </button>
+          </div>
+        </div>
       )}
 
       {loading ? (

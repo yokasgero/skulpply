@@ -5,7 +5,12 @@ import { usePathname } from "next/navigation";
 
 const SECTIONS = [
   { label: "Overview", id: "overview" },
+  { label: "AI Scraper Queue", id: "scraper-queue" },
+  { label: "Universities & Courses", id: "universities-courses" },
+  { label: "Opportunities", id: "opportunities" },
+  { label: "Flagged Links", id: "flagged-links" },
   { label: "Grade Unlock Requests", id: "unlock-requests" },
+  { label: "Rules Config", id: "rules-config" },
   { label: "Payments & Audit Log", id: "payments-audit" },
 ] as const;
 

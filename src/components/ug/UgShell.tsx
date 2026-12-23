@@ -14,6 +14,7 @@ const TABS = [
 export default function UgLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const activeTab = TABS.find((tab) => tab.path === pathname);
+  const statusLabel = pathname === "/ug/course-matches" ? "Course data pending verification" : "Uganda student workspace";
 
   return (
     <div className="mt-14 min-h-[calc(100svh-3.5rem)] bg-background text-foreground md:flex">
@@ -65,9 +66,9 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
                 <p className="text-[11px] font-medium text-muted-foreground">Uganda Student <span className="mx-1 text-border">/</span> {activeTab?.label ?? "Dashboard"}</p>
                 <p className="mt-0.5 text-sm font-semibold text-deep-navy">2026/2027 Admissions</p>
               </div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-amber/30 bg-amber/10 px-3 py-1.5 text-[11px] font-semibold text-amber-800">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
-                Course data pending verification
+              <span className="hidden items-center gap-2 rounded-full border border-amber/30 bg-amber/10 px-3 py-1.5 text-[11px] font-semibold text-amber-800 sm:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                {statusLabel}
               </span>
             </div>
           </header>
@@ -94,7 +95,7 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
                   active ? "bg-emerald/10 text-emerald" : "text-muted-foreground"
                 }`}
               >
-                <span className="text-[10px] font-bold">{tab.icon}</span>
+                <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-md text-[10px] font-bold">{tab.icon}</span>
                 <span className="max-w-full truncate">{tab.label}</span>
               </Link>
             );

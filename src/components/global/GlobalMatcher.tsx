@@ -4,13 +4,50 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
+const MASTER_PATHWAY_MAP: Array<{ match: RegExp; fields: string[] }> = [
+  { match: /physics|astronomy/i, fields: ["Applied Physics", "Renewable Energy", "Data Science", "Medical Physics"] },
+  { match: /computer|software|it|ict/i, fields: ["Artificial Intelligence", "Cybersecurity", "Cloud & Distributed Systems", "Data Engineering"] },
+  { match: /biology|biochem|bio/i, fields: ["Molecular Biology", "Public Health", "Bioinformatics", "Biotechnology"] },
+  { match: /chem/i, fields: ["Materials Chemistry", "Chemical Engineering", "Pharmaceutical Sciences", "Environmental Chemistry"] },
+  { match: /econ|finance|business|commerce/i, fields: ["Development Economics", "Quantitative Finance", "Business Analytics", "Supply Chain Management"] },
+  { match: /civil|mech|elec|eng/i, fields: ["Structural Engineering", "Sustainable Energy Systems", "Robotics & Automation", "Project Management"] },
+];
+
 export default function GlobalMatcher() {
   const [field, setField] = useState("");
   const [initialField, setInitialField] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savedFields, setSavedFields] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  const relatedFields = field.trim()
+    ? (MASTER_PATHWAY_MAP.find((entry) => entry.match.test(field))?.fields ?? [
+        `${field.trim()} (MSc)`,
+        "Data Science & Analytics",
+        "Public Policy & Leadership",
+        "Research & Innovation",
+      ])
+    : [];
+
+  async function bookmarkMasterField(masterField: string) {
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/saved", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item_type: "master_field", item_key: masterField }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Could not save field.");
+      setSavedFields((prev) => new Set(prev).add(masterField));
+      setMessage(`Saved "${masterField}" to your Saved list.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save field.");
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -154,18 +191,49 @@ export default function GlobalMatcher() {
             Browse verified opportunities
           </Link>
         </div>
-        <div className="mt-5 rounded-xl border border-dashed border-border bg-background px-5 py-10 text-center">
-          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald/10 text-emerald">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-6 w-6">
-              <path d="M4 19.5h16M6 19.5V9l6-4 6 4v10.5M9 12h.01M12 12h.01M15 12h.01M10 19.5v-4h4v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-          <h4 className="mt-3 text-sm font-bold text-deep-navy">Verified programme data is not available yet</h4>
-          <p className="mx-auto mt-1.5 max-w-lg text-xs leading-5 text-muted-foreground">
-            Add official university catalogues and reviewed admission requirements to enable real
-            matches. No illustrative pathways are presented as actual recommendations.
-          </p>
-        </div>
+        {relatedFields.length > 0 ? (
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {relatedFields.map((masterField) => {
+              const saved = savedFields.has(masterField);
+              return (
+                <article
+                  key={masterField}
+                  className="card-lift flex flex-col justify-between rounded-xl border border-border bg-background p-4"
+                >
+                  <div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald">
+                      Matched Field
+                    </span>
+                    <h4 className="mt-2.5 text-sm font-bold text-foreground">{masterField}</h4>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      From {field.trim()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={saved}
+                    onClick={() => void bookmarkMasterField(masterField)}
+                    className="interactive-press mt-4 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-emerald/40 disabled:opacity-60"
+                  >
+                    {saved ? "Saved ✓" : "Save pathway"}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-5 rounded-xl border border-dashed border-border bg-background px-5 py-10 text-center">
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald/10 text-emerald">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-6 w-6">
+                <path d="M4 19.5h16M6 19.5V9l6-4 6 4v10.5M9 12h.01M12 12h.01M15 12h.01M10 19.5v-4h4v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <h4 className="mt-3 text-sm font-bold text-deep-navy">Enter your bachelor&apos;s degree above</h4>
+            <p className="mx-auto mt-1.5 max-w-lg text-xs leading-5 text-muted-foreground">
+              Type a field such as BSc Physics, BSc Computer Science, or BA Economics to see related Master&apos;s pathways and save them.
+            </p>
+          </div>
+        )}
       </section>
     </div>
   );

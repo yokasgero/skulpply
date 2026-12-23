@@ -54,6 +54,23 @@ export default function GradeEntryForm() {
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [teaser, setTeaser] = useState<{
+    teaser_count: number;
+    public_count: number;
+    private_count: number;
+    ug_matching_paid: boolean;
+    weight_preview: {
+      total_general_weight: number;
+      olevel_points: number;
+      subsidiary_points: number;
+      female_bonus: number;
+      principal_passes_count: number;
+    };
+  } | null>(null);
+  const [rail, setRail] = useState<"iotec" | "relworx">("iotec");
+  const [phone, setPhone] = useState("");
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -151,6 +168,66 @@ export default function GradeEntryForm() {
     setErrors(next);
     return valid;
   }, [form]);
+
+  const handleTeaserPreview = async () => {
+    setErrorMessage("");
+    setPreviewLoading(true);
+    try {
+      const res = await fetch("/api/ug/calculate-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          curriculum_type: form.curriculum_type,
+          gender: form.gender,
+          alevel_year: Number(form.sitting_year || 2026),
+          olevel_json: form.olevel,
+          alevel_json: form.alevel,
+          subsidiary_json: form.subsidiary,
+        }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "Could not calculate preview.");
+      setTeaser(result);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Could not calculate preview.",
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleCheckout = async () => {
+    setErrorMessage("");
+    setSuccessMessage("");
+    setCheckoutBusy(true);
+    try {
+      const res = await fetch("/api/payments/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          purpose: "ug_matching",
+          rail,
+          phone,
+        }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "Could not start DGateway checkout.");
+      if (result.checkout_url) {
+        window.location.href = result.checkout_url;
+      } else {
+        setSuccessMessage(
+          `Payment request created (${result.reference}). Complete the Mobile Money prompt on ${phone} to unlock and lock your grades.`,
+        );
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Could not start DGateway checkout.",
+      );
+    } finally {
+      setCheckoutBusy(false);
+    }
+  };
 
   const handleSave = useCallback(async () => {
     if (!validate()) return;
@@ -542,17 +619,90 @@ export default function GradeEntryForm() {
 
         <div className="flex flex-col-reverse items-stretch justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:p-5">
           <span className="text-sm text-muted-foreground">
-            {isLocked ? "Editing is not available in this grade status." : "Save your grades as a private draft."}
+            {isLocked ? "Editing is not available in this grade status." : "Save your grades as a private draft or preview your match count."}
           </span>
-          <button
-            type="submit"
-            disabled={isLocked || loading || saving}
-            className="interactive-press rounded-xl bg-deep-navy px-6 py-3 font-semibold text-light-canvas shadow-lg shadow-deep-navy/20 hover:bg-deep-navy/90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? "Saving…" : "Save Grades"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={loading || previewLoading}
+              onClick={() => void handleTeaserPreview()}
+              className="interactive-press rounded-xl border border-emerald/40 bg-emerald/10 px-5 py-3 text-sm font-bold text-emerald hover:bg-emerald/20 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {previewLoading ? "Calculating…" : "Preview Teaser Count"}
+            </button>
+            <button
+              type="submit"
+              disabled={isLocked || loading || saving}
+              className="interactive-press rounded-xl bg-deep-navy px-6 py-3 font-semibold text-light-canvas shadow-lg shadow-deep-navy/20 hover:bg-deep-navy/90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? "Saving…" : "Save Grades"}
+            </button>
+          </div>
         </div>
       </form>
+
+      {teaser && (
+        <section className="status-enter rounded-2xl border border-emerald/30 bg-card p-5 shadow-md sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald">
+                Teaser Match Preview
+              </p>
+              <h3 className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+                {teaser.teaser_count} qualifying programmes found
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {teaser.public_count} public university programmes · {teaser.private_count} private university programmes
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-background px-4 py-2.5 text-right">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Est. General Weight
+              </p>
+              <p className="text-xl font-bold tabular-nums text-emerald">
+                {teaser.weight_preview.total_general_weight.toFixed(1)} pts
+              </p>
+            </div>
+          </div>
+
+          {!teaser.ug_matching_paid && lockState !== "locked" && (
+            <div className="mt-5 rounded-xl border border-border bg-background p-4">
+              <p className="text-xs font-semibold text-foreground">
+                Unlock Full Course Matches (UGX 5,000 one-time · DGateway)
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Grades auto-lock upon payment confirmation to prevent account sharing. +8% DGateway fee applies at checkout.
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-[140px_1fr_auto]">
+                <select
+                  aria-label="Mobile money network"
+                  value={rail}
+                  onChange={(e) => setRail(e.target.value as "iotec" | "relworx")}
+                  className="rounded-xl border border-border bg-card px-3 py-2.5 text-xs font-semibold"
+                >
+                  <option value="iotec">MTN (iotec)</option>
+                  <option value="relworx">Airtel (relworx)</option>
+                </select>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. 256770000000"
+                  className="rounded-xl border border-border bg-card px-3 py-2.5 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={checkoutBusy}
+                  onClick={() => void handleCheckout()}
+                  className="interactive-press rounded-xl bg-emerald px-5 py-2.5 text-xs font-bold text-[#0f2a4a] shadow-lg shadow-emerald/20 hover:bg-emerald/90 disabled:opacity-50"
+                >
+                  {checkoutBusy ? "Starting…" : "Pay UGX 5,000 via Mobile Money"}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
       <p className="text-xs text-muted-foreground">
         Saving stores your grades in Supabase. It does not submit an admission
         application or take payment.

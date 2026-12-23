@@ -13,6 +13,13 @@ const TABS = [
 export default function GlobalLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const current = TABS.find((tab) => tab.path === pathname);
+  const statusLabel = pathname === "/global"
+    ? "Programme data pending verification"
+    : pathname === "/global/verified-basket"
+      ? "Country-eligible listings"
+      : pathname === "/global/subscription"
+        ? "Checkout unavailable"
+        : "Saved for your account";
 
   return (
     <div className="mt-14 min-h-[calc(100svh-3.5rem)] bg-background text-foreground md:flex">
@@ -60,8 +67,8 @@ export default function GlobalLayout({ children }: { children: React.ReactNode }
               <p className="text-[11px] font-medium text-muted-foreground">International Student <span className="mx-1 text-border">/</span> {current?.label}</p>
               <p className="mt-0.5 text-sm font-semibold text-deep-navy">Global Opportunities</p>
             </div>
-            <span className="rounded-full border border-amber/30 bg-amber/10 px-3 py-1.5 text-[11px] font-semibold text-amber-800">
-              Subscription checkout unavailable
+            <span className="hidden rounded-full border border-amber/30 bg-amber/10 px-3 py-1.5 text-[11px] font-semibold text-amber-800 sm:inline-flex">
+              {statusLabel}
             </span>
           </div>
         </header>
