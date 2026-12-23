@@ -1,226 +1,443 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentUser, signOut } from "@/lib/auth";
 
-/**
- * ProfileMenu — Replaces the temporary ProfileSwitcher once Auth is live.
- *
- * Shows the signed-in user's role and a dropdown to:
- *   • View profile / settings
- *   • Switch to the appropriate dashboard (/ug, /global, /admin)
- *   • Sign out
- *
- * When no user is signed in, shows "Sign in / Sign up" links.
- */
+type AccountUser = {
+  id: string;
+  email: string | null;
+  role: string | null;
+  email_verified: boolean | null;
+};
 
-interface ProfileMenuProps {
-  showSwitcherWhenAuthed?: boolean;
+const WORKSPACE_LINKS: Record<string, Array<{ label: string; href: string }>> = {
+  ug_student: [
+    { label: "Grade entry", href: "/ug/grade-entry" },
+    { label: "Course matches", href: "/ug/course-matches" },
+    { label: "Verified basket", href: "/ug/verified-basket" },
+    { label: "Request grade edit", href: "/ug/request-edit" },
+    { label: "Settings & payments", href: "/ug/settings" },
+  ],
+  intl_student: [
+    { label: "Master's match", href: "/global" },
+    { label: "Verified basket", href: "/global/verified-basket" },
+    { label: "Saved opportunities", href: "/global/saved" },
+    { label: "Subscription & settings", href: "/global/subscription" },
+  ],
+  admin: [{ label: "Admin overview", href: "/admin" }],
+};
+const NO_WORKSPACE_LINKS: Array<{ label: string; href: string }> = [];
+
+function BrandMark() {
+  return (
+    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-deep-navy text-white shadow-sm shadow-deep-navy/20">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+        <path d="M7 4h10l4 4v8l-4 4H7l-4-4V8l4-4Z" fill="#10B981" />
+        <path
+          d="m8 8 4-2.2L16 8v2l-4 2.2L8 10V8Zm0 6 4 2.2 4-2.2v2l-4 2.2L8 16v-2Z"
+          fill="#0F2A4A"
+        />
+      </svg>
+    </span>
+  );
 }
 
-export default function ProfileMenu({
-  showSwitcherWhenAuthed = false,
-}: ProfileMenuProps = {}) {
+function SearchIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+      <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.7" />
+      <path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export default function ProfileMenu() {
   const router = useRouter();
   const pathname = usePathname();
-  const [user, setUser] = useState<{
-    id: string;
-    email: string | null;
-    role: string | null;
-    email_verified: boolean | null;
-  } | null>(null);
+  const [user, setUser] = useState<AccountUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const profileTriggerRef = useRef<HTMLButtonElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const searchRootRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let mounted = true;
-    (async () => {
-      const u = await getCurrentUser();
-      if (mounted) {
-        setUser(
-          u
-            ? {
-                id: u.id,
-                email: u.email,
-                role: u.role ?? null,
-                email_verified: u.email_verified,
-              }
-            : null,
-        );
-        setLoading(false);
+    void (async () => {
+      try {
+        const currentUser = await getCurrentUser();
+        if (mounted) {
+          setUser(
+            currentUser
+              ? {
+                  id: currentUser.id,
+                  email: currentUser.email,
+                  role: currentUser.role,
+                  email_verified: currentUser.email_verified,
+                }
+              : null,
+          );
+        }
+      } catch (error) {
+        console.error("Could not load authenticated profile:", error);
+        if (mounted) {
+          setLoadError(
+            error instanceof Error ? error.message : "Could not load your profile.",
+          );
+        }
+      } finally {
+        if (mounted) setLoading(false);
       }
     })();
+
     return () => {
       mounted = false;
     };
   }, []);
 
-  const roleToPath: Record<string, string> = {
-    ug_student: "/ug/grade-entry",
-    intl_student: "/global",
-    admin: "/admin",
-  };
+  useEffect(() => {
+    function handlePointerDown(event: PointerEvent) {
+      if (!(event.target instanceof Node)) return;
+      if (!profileMenuRef.current?.contains(event.target)) setProfileOpen(false);
+      if (!searchRootRef.current?.contains(event.target)) setSearchOpen(false);
+    }
 
-  const handleSignOut = async () => {
-    await signOut();
-    router.push("/auth/sign-in");
-  };
+    function handleKeyDown(event: KeyboardEvent) {
+      if (profileOpen) {
+        const items =
+          profileMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+        if (event.key === "Escape") {
+          setProfileOpen(false);
+          profileTriggerRef.current?.focus();
+          return;
+        }
+        if (items?.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+          event.preventDefault();
+          const currentIndex = Array.from(items).indexOf(
+            document.activeElement as HTMLElement,
+          );
+          const direction = event.key === "ArrowDown" ? 1 : -1;
+          const nextIndex =
+            currentIndex < 0
+              ? 0
+              : (currentIndex + direction + items.length) % items.length;
+          items[nextIndex]?.focus();
+          return;
+        }
+        if (items?.length && event.key === "Home") {
+          event.preventDefault();
+          items[0]?.focus();
+          return;
+        }
+        if (items?.length && event.key === "End") {
+          event.preventDefault();
+          items[items.length - 1]?.focus();
+          return;
+        }
+      }
 
-  if (loading) {
-    return (
-      <div className="fixed top-0 left-0 right-0 z-50 bg-deep-navy text-light-canvas border-b border-emerald/30 h-12">
-        <div className="max-w-7xl mx-auto px-4 flex items-center justify-between h-full">
-          <span className="text-xs font-bold tracking-wider uppercase text-emerald/40">
-            SKULPPLY
-          </span>
-          <div className="animate-pulse flex gap-2 px-4">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="w-3 h-3 rounded-full bg-light-canvas/40" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
+      if (
+        (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey) ||
+        ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k")
+      ) {
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.isContentEditable ||
+            ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))
+        ) {
+          return;
+        }
+        event.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => {
+          const input = window.matchMedia("(max-width: 639px)").matches
+            ? mobileSearchInputRef.current
+            : searchInputRef.current;
+          input?.focus();
+        });
+      }
 
+      if (event.key === "Escape") {
+        if (searchOpen) {
+          setSearchOpen(false);
+          setSearch("");
+        }
+        if (profileOpen) {
+          setProfileOpen(false);
+          profileTriggerRef.current?.focus();
+        }
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    if (profileOpen) {
+      profileMenuRef.current
+        ?.querySelector<HTMLElement>('[role="menuitem"]')
+        ?.focus();
+    }
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [profileOpen, searchOpen]);
+
+  const role = user?.role ?? "";
+  const links = WORKSPACE_LINKS[role] ?? NO_WORKSPACE_LINKS;
+  const filteredLinks = useMemo(
+    () =>
+      links.filter((item) =>
+        item.label.toLowerCase().includes(search.trim().toLowerCase()),
+      ),
+    [links, search],
+  );
   const isAuthRoute = pathname.startsWith("/auth");
+  const roleLabel = role.replaceAll("_", " ");
+  const settingsHref = role === "intl_student" ? "/global/subscription" : "/ug/settings";
+  const initials = (user?.email?.[0] ?? "S").toUpperCase();
 
-  // Not signed in: show sign in / sign up links
-  if (!user) {
-    return (
-      <div className="fixed top-0 left-0 right-0 z-50 bg-deep-navy text-light-canvas border-b border-emerald/30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-12">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold tracking-wider uppercase text-emerald/40">
-                SKULPPLY
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {!isAuthRoute && (
-                <>
-                  <Link
-                    href="/auth/sign-in"
-                    className="rounded-lg px-3 py-1.5 text-xs font-medium text-light-canvas/70 hover:text-light-canvas hover:bg-light-canvas/20 transition-colors"
-                  >
-                    Sign in
-                  </Link>
-                  <Link
-                    href="/auth/sign-up"
-                    className="rounded-lg px-3 py-1.5 text-xs font-medium bg-emerald text-dark-canvas hover:bg-emerald/90 transition-colors shadow-sm"
-                  >
-                    Sign up
-                  </Link>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+  async function handleSignOut() {
+    const { error } = await signOut();
+    if (error) {
+      console.error("Sign out failed:", error);
+      setLoadError(error.message);
+      return;
+    }
+    router.replace("/auth/sign-in");
   }
-
-  // Signed in: show profile menu
-  const roleLabel = (user.role ?? "").replace(/_/g, " ").toUpperCase();
-  const dashboardPath = roleToPath[user.role ?? ""] || "/ug/grade-entry";
-  const currentPathIsDashboard = pathname.startsWith(dashboardPath.split("/")[1]);
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 bg-deep-navy text-light-canvas border-b border-emerald/30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-12">
-          <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider uppercase text-emerald/40">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald" />
-              SKULPPLY
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setOpen(!open)}
-              aria-haspopup="menu"
-              aria-expanded={open}
-              className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium bg-emerald/10 text-emerald hover:bg-emerald/20 border border-emerald/20 transition-colors"
-            >
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald" />
-                {roleLabel}
-              </span>
-              <svg
-                className={`w-3 h-3 ${open ? "rotate-180" : ""} transition-transform`}
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 9l-7 7-7-7"
-                />
-              </svg>
-            </button>
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-border bg-card/95 text-foreground shadow-sm shadow-slate-950/[0.04] backdrop-blur-xl">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-3 sm:px-5 lg:px-7">
+        <Link href="/" aria-label="Skulpply home" className="flex shrink-0 items-center gap-2">
+          <BrandMark />
+          <span className="hidden text-sm font-extrabold tracking-tight text-deep-navy sm:inline">
+            Skulpply
+          </span>
+        </Link>
 
-            {open && (
-              <div className="absolute right-0 mt-2 w-56 rounded-xl border border-border bg-card p-3 shadow-xl z-50">
-                <div className="flex items-center gap-3 px-2 py-2 text-sm border-b border-border mb-2">
-                  <div className="w-8 h-8 rounded-full bg-emerald/20 flex items-center justify-center text-emerald font-bold">
-                    {(user.email ?? "U").charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <p className="font-semibold text-foreground">{user.email}</p>
-                    <p className="text-xs text-muted-foreground uppercase tracking-wider">
-                      {roleLabel}
-                    </p>
-                    {!user.email_verified && (
-                      <span className="text-[10px] text-amber-600 bg-amber/10 px-1.5 py-0.5 rounded border border-amber/20 mt-1">
-                        Unverified email
-                      </span>
-                    )}
-                  </div>
+        {user && (
+          <nav aria-label="Workspace" className="hidden items-center gap-1 lg:flex">
+            {links.slice(0, 3).map((item) => {
+              const active =
+                pathname === item.href ||
+                (item.href !== "/global" && pathname.startsWith(`${item.href}/`));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-emerald/10 text-emerald-800"
+                      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+
+        {!isAuthRoute && (
+          <div ref={searchRootRef} className="relative ml-auto w-auto sm:w-full sm:max-w-[min(34vw,420px)]">
+              <label htmlFor="workspace-search" className="sr-only">
+              Search workspace pages
+            </label>
+              <div className="hidden h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 text-muted-foreground transition focus-within:border-emerald/50 focus-within:ring-2 focus-within:ring-emerald/10 sm:flex">
+              <SearchIcon />
+              <input
+                ref={searchInputRef}
+                id="workspace-search"
+                type="search"
+                value={search}
+                onFocus={() => setSearchOpen(true)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setSearchOpen(true);
+                }}
+                placeholder={user ? "Search courses, pages…" : "Find your student workspace"}
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:ring-0"
+              />
+              <kbd className="rounded border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                /
+              </kbd>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(true);
+                requestAnimationFrame(() => mobileSearchInputRef.current?.focus());
+              }}
+              aria-label="Search workspace"
+              aria-expanded={searchOpen}
+              className="interactive-press grid h-9 w-9 place-items-center rounded-lg border border-border bg-background text-muted-foreground hover:border-emerald/40 hover:text-emerald sm:hidden"
+            >
+              <SearchIcon />
+            </button>
+            {searchOpen && (
+              <div className="origin-menu absolute right-0 top-full z-[70] mt-2 w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-border bg-card p-1.5 shadow-2xl shadow-slate-950/15 sm:w-full sm:min-w-64">
+                <div className="mb-1 flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2 sm:hidden">
+                  <SearchIcon />
+                  <input
+                    ref={mobileSearchInputRef}
+                    type="search"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search pages…"
+                    className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:ring-0"
+                  />
                 </div>
-                <Link
-                  href="/ug/settings"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-foreground hover:bg-muted/50 transition-colors"
-                >
-                  <svg className="w-4 h-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                  Settings
-                </Link>
-                <Link
-                  href={dashboardPath}
-                  onClick={() => setOpen(false)}
-                  className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-foreground hover:bg-muted/50 transition-colors"
-                >
-                  <svg className="w-4 h-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 011 1m-6 0h6" /></svg>
-                  Go to Dashboard
-                </Link>
-                {user.role === "admin" && (
+                <p className="px-2.5 py-2 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                  {user ? "Your workspace" : "Choose a workspace"}
+                </p>
+                {(user
+                  ? filteredLinks
+                  : [
+                      { label: "Sign in to your account", href: "/auth/sign-in" },
+                      { label: "Create a student account", href: "/auth/sign-up" },
+                    ]
+                ).map((item) => (
                   <Link
-                    href="/admin"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-foreground hover:bg-muted/50 transition-colors"
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => {
+                      setSearchOpen(false);
+                      setSearch("");
+                    }}
+                    className="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-emerald/10"
                   >
-                    <svg className="w-4 h-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                    Admin Dashboard
+                    {item.label}
+                    <span aria-hidden="true" className="text-muted-foreground">↗</span>
                   </Link>
+                ))}
+                {user && filteredLinks.length === 0 && (
+                  <p className="px-2.5 py-3 text-xs text-muted-foreground">
+                    No workspace pages match “{search}”.
+                  </p>
                 )}
-                <hr className="my-2 border-border" />
-                <button
-                  onClick={handleSignOut}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-red-600 hover:bg-red-50 transition-colors"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-                  Sign out
-                </button>
               </div>
             )}
           </div>
+        )}
+
+        <div className={`${user || !isAuthRoute ? "ml-auto sm:ml-0" : "ml-auto"} flex shrink-0 items-center gap-2`}>
+          {loadError && (
+            <span role="status" title={loadError} className="hidden text-[10px] text-amber-700 xl:inline">
+              Account status unavailable
+            </span>
+          )}
+          {loading ? (
+            <span aria-label="Loading account" className="h-8 w-8 animate-pulse rounded-full bg-muted/30" />
+          ) : user ? (
+            <div ref={profileMenuRef} className="relative">
+              <button
+                ref={profileTriggerRef}
+                type="button"
+                onClick={() => setProfileOpen((current) => !current)}
+                aria-haspopup="menu"
+                aria-expanded={profileOpen}
+                aria-controls="profile-menu"
+                className="interactive-press flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-muted/50"
+              >
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-emerald/15 text-xs font-bold text-emerald-800">
+                  {initials}
+                </span>
+                <span className="hidden max-w-28 text-left sm:block">
+                  <span className="block truncate text-[11px] font-semibold text-foreground">
+                    {user.email?.split("@")[0] ?? "Student"}
+                  </span>
+                  <span className="block text-[10px] capitalize text-muted-foreground">
+                    {roleLabel}
+                  </span>
+                </span>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${profileOpen ? "rotate-180" : ""}`}
+                >
+                  <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+              </button>
+              {profileOpen && (
+                <div
+                  id="profile-menu"
+                  role="menu"
+                  aria-label="Profile menu"
+                  className="origin-menu absolute right-0 top-full z-[70] mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-border bg-card p-2.5 text-foreground shadow-2xl shadow-slate-950/20"
+                >
+                  <div className="mb-2 flex items-center gap-3 border-b border-border px-2 pb-3 pt-1">
+                    <span className="grid h-10 w-10 place-items-center rounded-full bg-emerald/15 font-bold text-emerald-800">
+                      {initials}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold">{user.email}</span>
+                      <span className="block text-[11px] capitalize text-muted-foreground">{roleLabel}</span>
+                      {!user.email_verified && (
+                        <span className="mt-1 inline-flex rounded-full bg-amber/10 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          Email not verified
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  {role !== "admin" && (
+                    <Link
+                      role="menuitem"
+                      href={settingsHref}
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm hover:bg-muted/50"
+                    >
+                      Account settings
+                    </Link>
+                  )}
+                  {links.slice(0, 1).map((item) => (
+                    <Link
+                      key={item.href}
+                      role="menuitem"
+                      href={item.href}
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm hover:bg-muted/50"
+                    >
+                      Go to {item.label}
+                    </Link>
+                  ))}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleSignOut()}
+                    className="mt-1 w-full rounded-xl px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <nav aria-label="Account" className="flex items-center gap-1.5">
+              {!isAuthRoute && (
+                <>
+                  <Link href="/auth/sign-in" className="rounded-lg px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted/50 hover:text-foreground">
+                    Sign in
+                  </Link>
+                  <Link href="/auth/sign-up" className="interactive-press rounded-lg bg-emerald px-3.5 py-2 text-xs font-bold text-deep-navy shadow-sm shadow-emerald/15 hover:bg-emerald/90">
+                    Get started
+                  </Link>
+                </>
+              )}
+            </nav>
+          )}
         </div>
       </div>
-    </div>
+    </header>
   );
 }

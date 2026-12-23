@@ -4,16 +4,42 @@ import { useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 
-import { signInWithEmail, signInWithGoogle } from "@/lib/auth";
+import {
+  signInWithEmail,
+  signInWithGoogle,
+  signUpWithEmail,
+} from "@/lib/auth";
+import {
+  createBrowserSupabaseClient,
+  type Role,
+} from "@/lib/supabase";
 
-export default function SignInForm() {
+const DASHBOARD_BY_ROLE: Record<Role, string> = {
+  ug_student: "/ug/grade-entry",
+  intl_student: "/global",
+  admin: "/admin",
+};
+
+function isRole(value: unknown): value is Role {
+  return value === "ug_student" || value === "intl_student" || value === "admin";
+}
+
+export default function SignInForm({
+  initialMessage = "",
+  initialError = "",
+}: {
+  initialMessage?: string;
+  initialError?: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [role, setRole] = useState<"ug_student" | "intl_student">("ug_student");
+  const [countryCode, setCountryCode] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState(initialError);
+  const [message, setMessage] = useState(initialMessage);
 
   const isSignUp = pathname.includes("sign-up");
 
@@ -21,18 +47,86 @@ export default function SignInForm() {
     e.preventDefault();
     setLoading(true);
     setError("");
+    setMessage("");
 
     try {
-      if (!isSignUp) {
-        const { error: err } = await signInWithEmail({ email, password });
-        if (err) {
-          setError(err.message ?? "Sign in failed");
+      if (isSignUp) {
+        const normalizedCountry =
+          role === "ug_student" ? "UG" : countryCode.trim().toUpperCase();
+        if (!/^[A-Z]{2}$/.test(normalizedCountry)) {
+          setError("Enter a valid two-letter country code.");
           return;
         }
-        setMessage("Signed in successfully.");
-        await new Promise((r) => setTimeout(r, 600));
-        router.push("/ug/grade-entry");
+
+        const { data, error: signUpError } = await signUpWithEmail({
+          email: email.trim().toLowerCase(),
+          password,
+          role,
+          country_code: normalizedCountry,
+        });
+        if (signUpError) throw signUpError;
+        if (!data) throw new Error("Supabase did not return the account result.");
+        if (!data.user) {
+          throw new Error("Supabase did not return a newly created account.");
+        }
+
+        if (!data.session) {
+          setMessage(
+            "Account created. Check your email and confirm the address before signing in.",
+          );
+          return;
+        }
+
+        const { data: profile, error: profileError } =
+          await createBrowserSupabaseClient()
+            .from("profiles")
+            .select("role, email_verified")
+            .eq("id", data.user.id)
+            .single();
+        if (profileError) throw profileError;
+        if (!profile.email_verified) {
+          const { error: signOutError } =
+            await createBrowserSupabaseClient().auth.signOut();
+          if (signOutError) throw signOutError;
+          setMessage(
+            "Account created. Confirm your email before accessing Skulpply.",
+          );
+          return;
+        }
+        if (!isRole(profile.role)) {
+          throw new Error("Your account has an unsupported role.");
+        }
+        router.replace(DASHBOARD_BY_ROLE[profile.role]);
+        return;
       }
+
+      const { data, error: signInError } = await signInWithEmail({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      if (signInError) throw signInError;
+      if (!data) throw new Error("Supabase did not return the sign-in result.");
+      if (!data.user) throw new Error("Supabase did not return a signed-in user.");
+
+      const { data: profile, error: profileError } =
+        await createBrowserSupabaseClient()
+          .from("profiles")
+          .select("role, email_verified")
+          .eq("id", data.user.id)
+          .single();
+      if (profileError) throw profileError;
+      if (!profile.email_verified) {
+        const { error: signOutError } =
+          await createBrowserSupabaseClient().auth.signOut();
+        if (signOutError) throw signOutError;
+        setMessage("Confirm your email address before signing in.");
+        return;
+      }
+      if (!isRole(profile.role)) {
+        throw new Error("Your account has an unsupported role.");
+      }
+
+      router.replace(DASHBOARD_BY_ROLE[profile.role]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");
     } finally {
@@ -42,15 +136,13 @@ export default function SignInForm() {
 
   const handleGoogle = async () => {
     setLoading(true);
+    setError("");
     try {
       const { error: err } = await signInWithGoogle();
-      if (err) {
-        setError(err.message ?? "Google sign in failed");
-        setLoading(false);
-        return;
-      }
+      if (err) throw err;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign in failed");
+    } finally {
       setLoading(false);
     }
   };
@@ -84,48 +176,63 @@ export default function SignInForm() {
             />
           </div>
 
-          {!isSignUp && (
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1">
-                Password
-              </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="block w-full rounded-md border-border bg-background px-3 py-2 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
-              />
-            </div>
-          )}
+          <div>
+            <label htmlFor="password" className="block text-sm font-medium text-foreground mb-1">
+              Password
+            </label>
+            <input
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="block w-full rounded-md border-border bg-background px-3 py-2 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
+              minLength={isSignUp ? 8 : undefined}
+              autoComplete={isSignUp ? "new-password" : "current-password"}
+            />
+          </div>
 
           {isSignUp && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  Password
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full rounded-md border-border bg-background px-3 py-2 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
-                  minLength={8}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  Role
+                <label htmlFor="student-role" className="block text-sm font-medium text-foreground mb-1">
+                  Student type
                 </label>
                 <select
+                  id="student-role"
+                  value={role}
+                  onChange={(e) => {
+                    if (
+                      e.target.value === "ug_student" ||
+                      e.target.value === "intl_student"
+                    ) {
+                      setRole(e.target.value);
+                    }
+                  }}
                   className="block w-full rounded-md border-border bg-background px-3 py-2 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
-                  defaultValue="ug_student"
                 >
                   <option value="ug_student">Uganda Student</option>
                   <option value="intl_student">International Student</option>
                 </select>
               </div>
+              {role === "intl_student" && (
+                <div>
+                  <label htmlFor="country-code" className="block text-sm font-medium text-foreground mb-1">
+                    Country code
+                  </label>
+                  <input
+                    id="country-code"
+                    required
+                    maxLength={2}
+                    minLength={2}
+                    pattern="[A-Za-z]{2}"
+                    value={countryCode}
+                    onChange={(e) => setCountryCode(e.target.value)}
+                    className="block w-full rounded-md border-border bg-background px-3 py-2 text-sm uppercase shadow-sm focus:border-emerald focus:ring-emerald"
+                    placeholder="e.g. KE"
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -149,10 +256,11 @@ export default function SignInForm() {
           </button>
         </form>
 
+        {(!isSignUp || role === "ug_student") && (
         <div className="mt-6">
           <hr className="border-border" />
           <p className="text-sm text-muted-foreground text-center mb-4">
-            Or continue with
+            {isSignUp ? "Or create an account with" : "Or continue with"}
           </p>
           <button
             onClick={handleGoogle}
@@ -171,9 +279,15 @@ export default function SignInForm() {
               <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.3 1 3.08 4.08 1.43 7.75l3.57 2.77c.87-2.6 3.3-4.52 6.16-4.52z" />
               <path fill="none" d="M0 0h24v24H0z" />
             </svg>
-            Google
+            {isSignUp ? "Continue with Google" : "Google"}
           </button>
         </div>
+        )}
+        {isSignUp && role === "intl_student" && (
+          <p className="mt-6 text-center text-xs text-muted-foreground">
+            Use email sign-up to save your international student type and country.
+          </p>
+        )}
 
         <p className="text-center mt-6 text-sm">
           {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}

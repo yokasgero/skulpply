@@ -10,6 +10,13 @@ import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+    return entities[character];
+  });
+}
+
 async function sendBrevoEmail({
   to,
   subject,
@@ -36,7 +43,7 @@ async function sendBrevoEmail({
         sender: { name: "Skulpply", email: process.env.BREVO_FROM_EMAIL ?? "noreply@skulpply.ug" },
         to: [{ email: to }],
         subject,
-        htmlContent: `<p>${body}</p>`,
+        htmlContent: `<p>${escapeHtml(body)}</p>`,
       }),
     });
   } catch (err) {
@@ -77,12 +84,16 @@ export async function POST(
       action: "approve" | "reject";
       reason?: string;
     };
+    if (body.action !== "approve" && body.action !== "reject") {
+      return NextResponse.json({ ok: false, error: "Action must be approve or reject" }, { status: 400 });
+    }
 
     // Fetch the unlock request
     const { data: request, error: reqError } = await supabase
       .from("grade_unlock_requests")
       .select("*, student_grades(user_id, id, lock_state), profiles(email)")
       .eq("id", id)
+      .eq("status", "pending")
       .single();
 
     if (reqError || !request) {
@@ -114,7 +125,8 @@ export async function POST(
       const { error: gradeError } = await adminSupabase
         .from("student_grades")
         .update({ lock_state: "admin_unlocked", updated_at: new Date().toISOString() })
-        .eq("id", request.grade_id);
+        .eq("id", request.grade_id)
+        .eq("lock_state", "unlock_requested");
 
       if (gradeError) throw gradeError;
 
@@ -125,6 +137,13 @@ export async function POST(
         body: `Your grade unlock request has been approved. You now have one edit window to correct your grades. After editing, your grades will be re-locked. Reason: ${body.reason ?? "—"}`,
       });
     } else {
+      const adminSupabase = createSupabaseAdminClient();
+      const { error: gradeError } = await adminSupabase
+        .from("student_grades")
+        .update({ lock_state: "locked", updated_at: new Date().toISOString() })
+        .eq("id", request.grade_id)
+        .eq("lock_state", "unlock_requested");
+      if (gradeError) throw gradeError;
       // Notify student of rejection
       await sendBrevoEmail({
         to: studentEmail,

@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import SignInForm from "@/components/auth/SignInForm";
 
-export default function SignUpPage(): never {
-  redirect("/");
+export default function SignUpPage() {
+  return <SignInForm />;
 }

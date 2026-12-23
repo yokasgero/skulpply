@@ -9,7 +9,8 @@
 
 import { createBrowserSupabaseClient } from "./supabase";
 
-export type Role = "ug_student" | "intl_student" | "admin";
+import type { Role } from "./supabase";
+export type { Role } from "./supabase";
 
 export interface AuthUser {
   id: string;
@@ -23,34 +24,37 @@ export interface AuthUser {
 /** Get the current authenticated user (browser). */
 export async function getCurrentUser(): Promise<AuthUser | null> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    return null;
+    throw new Error("Supabase authentication is not configured.");
   }
-  try {
-    const supabase = createBrowserSupabaseClient();
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
 
-    if (error || !user) return null;
+  const supabase = createBrowserSupabaseClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role, country_code, email_verified, ug_matching_paid")
-      .eq("id", user.id)
-      .single();
+  if (error) throw error;
+  if (!user) return null;
 
-    return {
-      id: user.id,
-      email: user.email ?? null,
-      role: (profile?.role as Role) ?? null,
-      country_code: profile?.country_code ?? null,
-      email_verified: profile?.email_verified ?? null,
-      ug_matching_paid: profile?.ug_matching_paid ?? null,
-    };
-  } catch {
-    return null;
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, country_code, email_verified, ug_matching_paid")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError) throw profileError;
+  if (!profile) {
+    throw new Error("Your Skulpply profile could not be loaded.");
   }
+
+  return {
+    id: user.id,
+    email: user.email ?? null,
+    role: profile.role,
+    country_code: profile.country_code,
+    email_verified: profile.email_verified,
+    ug_matching_paid: profile.ug_matching_paid,
+  };
 }
 
 /** Sign up with email + password. Sends a Brevo verification email. */
@@ -77,6 +81,10 @@ export async function signUpWithEmail({
         role,
         country_code: country_code ?? null,
       },
+      emailRedirectTo:
+        typeof window === "undefined"
+          ? undefined
+          : `${window.location.origin}/auth/callback`,
     },
   });
   return { data, error };
@@ -110,7 +118,7 @@ export async function signInWithGoogle() {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback`,
+      redirectTo: `${window.location.origin}/auth/callback`,
     },
   });
   return { data, error };

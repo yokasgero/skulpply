@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function UgPage() {
-  redirect("/ug/grade-entry");
+  redirect("/ug/course-matches");
 }

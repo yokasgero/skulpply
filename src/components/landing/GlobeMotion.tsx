@@ -67,6 +67,19 @@ const STOP_SPAN = (EXIT_START - ENTER_END) / STOPS.length;
 const subscribeToMount = () => () => {};
 const getMountedSnapshot = () => true;
 const getServerMountedSnapshot = () => false;
+const getServerLowPowerSnapshot = () => false;
+
+const getLowPowerSnapshot = () => {
+  const device = navigator as Navigator & {
+    deviceMemory?: number;
+    connection?: { saveData?: boolean };
+  };
+  return (
+    device.connection?.saveData === true ||
+    (device.deviceMemory !== undefined && device.deviceMemory <= 4) ||
+    navigator.hardwareConcurrency <= 4
+  );
+};
 
 const subscribeToReducedMotion = (onChange: () => void) => {
   const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -78,29 +91,25 @@ const getReducedMotionSnapshot = () =>
 const getServerReducedMotionSnapshot = () => false;
 
 function positionForProgress(p: number) {
-  const start = { x: -45, y: 45, scale: 0.35 }; // lower-left corner
-  const center = { x: 0, y: 0, scale: 1.35 }; // center foreground
-  const end = { x: 45, y: -45, scale: 0.35 }; // upper-right corner
-
-  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
+  // Cubic Bezier mirrors the inline aurora SVG: M100 900 C250 250 650 650 900 100.
+  const pointOnRibbon = (t: number) => {
+    const u = 1 - t;
+    const x = u ** 3 * 100 + 3 * u ** 2 * t * 250 + 3 * u * t ** 2 * 650 + t ** 3 * 900;
+    const y = u ** 3 * 900 + 3 * u ** 2 * t * 250 + 3 * u * t ** 2 * 650 + t ** 3 * 100;
+    return { x: (x - 500) / 10, y: (y - 500) / 10 };
+  };
+  const smooth = (t: number) => t * t * (3 - 2 * t);
   if (p <= ENTER_END) {
-    const t = p / ENTER_END;
-    return {
-      x: lerp(start.x, center.x, t),
-      y: lerp(start.y, center.y, t),
-      scale: lerp(start.scale, center.scale, t),
-    };
+    const t = smooth(p / ENTER_END) * 0.5;
+    const point = pointOnRibbon(t);
+    return { ...point, scale: 0.35 + (1.35 - 0.35) * smooth(p / ENTER_END) };
   }
   if (p >= EXIT_START) {
-    const t = (p - EXIT_START) / (1 - EXIT_START);
-    return {
-      x: lerp(center.x, end.x, t),
-      y: lerp(center.y, end.y, t),
-      scale: lerp(center.scale, end.scale, t),
-    };
+    const t = 0.5 + smooth((p - EXIT_START) / (1 - EXIT_START)) * 0.5;
+    const point = pointOnRibbon(t);
+    return { ...point, scale: 1.35 - (1.35 - 0.35) * smooth((p - EXIT_START) / (1 - EXIT_START)) };
   }
-  return center;
+  return { ...pointOnRibbon(0.5), scale: 1.35 };
 }
 
 function stopIndexForProgress(p: number): number | null {
@@ -124,6 +133,11 @@ export default function GlobeMotion() {
     subscribeToReducedMotion,
     getReducedMotionSnapshot,
     getServerReducedMotionSnapshot,
+  );
+  const lowPowerDevice = useSyncExternalStore(
+    subscribeToMount,
+    getLowPowerSnapshot,
+    getServerLowPowerSnapshot,
   );
 
   // Lenis smooth scroll + GSAP ScrollTrigger pin stage (client only)
@@ -166,18 +180,41 @@ export default function GlobeMotion() {
   const showExit = progress >= EXIT_START;
   const showEnter = progress < ENTER_END;
 
-  if (!isMounted || reducedMotion) {
+  if (!isMounted || reducedMotion || lowPowerDevice) {
     return (
-      <div className="relative flex min-h-[100svh] w-full flex-col items-center justify-center bg-deep-navy p-8 text-light-canvas">
-        <div className="flex items-center justify-center w-full h-[60svh]">
-          <PrismGlobe spin={0} scale={1.35} x={0} y={0} fallback />
-        </div>
-        <div className="text-center space-y-4">
-          <h1 className="text-4xl font-bold text-white">Skulpply</h1>
-          <p className="max-w-xl text-slate-200">
-            Know Your Fate → Student course matching and verified opportunities
-            for Ugandan and international students.
-          </p>
+      <div className="relative flex min-h-[100svh] w-full flex-col items-center justify-center overflow-hidden bg-deep-navy px-5 pb-12 pt-16 text-light-canvas sm:px-8">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgba(16,185,129,0.2),transparent_48%),radial-gradient(ellipse_at_90%_10%,rgba(245,158,11,0.12),transparent_34%),linear-gradient(145deg,#0f2a4a,#0b1220)]" />
+        <div className="relative z-10 flex w-full max-w-6xl flex-col items-center">
+          <div className="relative flex h-[42svh] min-h-72 w-full items-center justify-center sm:h-[54svh]">
+            <PrismGlobe spin={0} scale={1.15} x={0} y={0} fallback />
+            <div className="pointer-events-none absolute left-1/2 top-1/2 h-[min(72vw,28rem)] w-[min(72vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-emerald-200/20" />
+            <div className="pointer-events-none absolute left-1/2 top-1/2 h-[min(86vw,34rem)] w-[min(86vw,34rem)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan-200/10" />
+          </div>
+          <div className="status-enter -mt-4 max-w-2xl space-y-4 text-center">
+            <p className="inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-emerald/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald" />
+              Built for your next step
+            </p>
+            <p className="text-xs font-bold uppercase tracking-[0.28em] text-emerald-200">Student pathways, made clear</p>
+            <h1 className="text-5xl font-bold tracking-tight text-white sm:text-7xl">Know your <span className="text-emerald-300">fate.</span></h1>
+            <p className="mx-auto max-w-xl text-base leading-7 text-slate-200 sm:text-lg">Find the university courses you qualify for and discover verified opportunities built for your next step.</p>
+            <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row">
+              <a href="/ug/grade-entry" className="interactive-press rounded-full bg-emerald px-7 py-3.5 font-bold text-deep-navy shadow-[0_0_42px_rgba(16,185,129,.35)] hover:bg-emerald/90">
+                Know Your Fate <span aria-hidden="true">→</span>
+              </a>
+              <a href="/global" className="interactive-press rounded-xl border border-white/20 bg-white/5 px-6 py-3.5 font-semibold text-white backdrop-blur transition-colors hover:bg-white/10">
+                Explore international
+              </a>
+            </div>
+          </div>
+          <div className="mt-8 flex flex-wrap justify-center gap-3 text-xs text-slate-100/90">
+            {["Course matching", "Verified scholarships", "Fellowships & boot camps"].map((item, index) => (
+              <span key={item} className="flex items-center gap-2 rounded-full border border-white/15 bg-[#0b1220]/65 px-4 py-2 backdrop-blur-xl shadow-lg">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_10px_#10b981]" />
+                {item}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -250,7 +287,7 @@ export default function GlobeMotion() {
             willChange: "transform",
           }}
         >
-          <PrismGlobe spin={0.001} scale={1} x={0} y={0} fallback={false} />
+          <PrismGlobe spin={0.001 + progress * 0.008} scale={1} x={0} y={0} fallback={false} />
         </div>
 
         {/* Hero — visible during enter (0–15%) */}
@@ -258,18 +295,28 @@ export default function GlobeMotion() {
           className="fixed inset-0 z-20 flex flex-col items-center justify-center px-6 pointer-events-none transition-opacity duration-700"
           style={{ opacity: showEnter ? 1 : 0 }}
         >
-          <h1 className="mb-4 text-5xl font-bold tracking-tight text-white sm:text-7xl">
-            Skulpply
+          <div className="relative flex h-[min(68vh,620px)] w-full max-w-6xl flex-col items-center justify-center text-center">
+          <div className="pointer-events-none absolute left-1/2 top-1/2 h-[min(74vw,38rem)] w-[min(74vw,38rem)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/10" />
+          <div className="pointer-events-none absolute left-1/2 top-1/2 h-[min(96vw,49rem)] w-[min(96vw,49rem)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-emerald-300/10" />
+          <div className="relative z-20 mt-[26vh] max-w-2xl rounded-3xl border border-white/10 bg-[#071324]/55 px-7 py-6 shadow-2xl backdrop-blur-md sm:mt-[31vh]">
+          <p className="mb-3 text-xs font-bold uppercase tracking-[0.26em] text-emerald-200">Your next chapter starts here</p>
+          <h1 className="mb-3 text-5xl font-bold tracking-tight text-white sm:text-7xl">
+            Know your <span className="text-emerald-300">fate.</span>
           </h1>
-          <p className="mb-10 max-w-2xl text-center text-lg text-slate-200 sm:text-xl">
-            Know Your Fate →
+          <p className="mx-auto mb-6 max-w-xl text-base leading-7 text-slate-200 sm:text-lg">
+            Course matches and verified opportunities for Ugandan and international students.
           </p>
           <a
             href="/ug/grade-entry"
-            className="pointer-events-auto flex items-center gap-2 rounded-xl bg-emerald px-8 py-4 font-semibold text-dark-canvas shadow-xl shadow-emerald/20 transition-colors hover:bg-emerald/90"
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-emerald px-8 py-3.5 font-bold text-dark-canvas shadow-[0_0_42px_rgba(16,185,129,.35)] transition-colors hover:bg-emerald/90"
           >
-            Start Matching <span aria-hidden="true">→</span>
+            Know Your Fate <span aria-hidden="true">→</span>
           </a>
+          </div>
+          <div className="pointer-events-none absolute left-[8%] top-[34%] hidden rounded-full border border-white/15 bg-[#071324]/75 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur md:block">Course matches</div>
+          <div className="pointer-events-none absolute right-[5%] top-[42%] hidden rounded-full border border-white/15 bg-[#071324]/75 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur md:block">Verified scholarships</div>
+          <div className="pointer-events-none absolute bottom-[13%] left-1/2 hidden -translate-x-1/2 rounded-full border border-white/15 bg-[#071324]/75 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur md:block">Fellowships &amp; boot camps</div>
+          </div>
         </div>
 
         {/* 5 sequential scroll stops — one card visible at a time */}
@@ -285,7 +332,7 @@ export default function GlobeMotion() {
               }}
               data-stop={stop.num}
             >
-              <div className="text-center px-8 max-w-xl">
+              <div className="max-w-xl rounded-3xl border border-white/10 bg-[#071324]/65 px-8 py-7 text-center shadow-2xl backdrop-blur-xl">
                 <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-slate-900/70 px-4 py-1.5 text-xs font-bold text-emerald-300">
                   <span className="h-2 w-2 rounded-full bg-emerald-300" />
                   {stop.num} / 05

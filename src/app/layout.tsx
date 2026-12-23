@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
-import ProfileSwitcher from "@/components/ProfileSwitcher";
+import ProfileMenu from "@/components/auth/ProfileMenu";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
 const inter = Inter({
@@ -29,8 +30,10 @@ export default function RootLayout({
       className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <ProfileSwitcher />
-        {children}
+        <ThemeProvider>
+          <ProfileMenu />
+          {children}
+        </ThemeProvider>
       </body>
     </html>
   );

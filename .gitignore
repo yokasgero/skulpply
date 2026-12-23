@@ -5,6 +5,7 @@ node_modules/
 .next/
 .open-next/
 .wrangler/
+/supabase/.temp/
 
 # Output of `npm run build`
 out/

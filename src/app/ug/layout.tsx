@@ -1,102 +1,11 @@
-"use client";
+import UgShell from "@/components/ug/UgShell";
+import { requireRole } from "@/lib/require-role";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { StudentProvider } from "@/components/ug/StudentContext";
-
-const TABS = [
-  { label: "Grade Entry", path: "/ug/grade-entry", icon: "01" },
-  { label: "Course Matches", path: "/ug/course-matches", icon: "02" },
-  { label: "Verified Basket", path: "/ug/verified-basket", icon: "03" },
-  { label: "Request Edit", path: "/ug/request-edit", icon: "04" },
-  { label: "Settings & Payments", path: "/ug/settings", icon: "05" },
-] as const;
-
-export default function UgLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const activeTab = TABS.find((tab) => tab.path === pathname);
-
-  return (
-    <StudentProvider>
-      <div className="min-h-[calc(100vh-3rem)] bg-background text-foreground md:flex">
-        <aside className="hidden w-60 shrink-0 border-r border-border bg-card md:flex md:flex-col">
-          <div className="border-b border-border px-5 py-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald">
-              Uganda Student
-            </p>
-            <h1 className="mt-1 text-lg font-bold text-deep-navy">Dashboard</h1>
-          </div>
-          <nav aria-label="Uganda student pages" className="flex-1 space-y-1 p-3">
-            {TABS.map((tab) => {
-              const active = pathname === tab.path;
-              return (
-                <Link
-                  key={tab.path}
-                  href={tab.path}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-emerald/10 text-deep-navy"
-                      : "text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-                  }`}
-                >
-                  <span className="grid h-6 w-6 place-items-center rounded-md bg-background text-[10px] font-bold text-emerald">
-                    {tab.icon}
-                  </span>
-                  {tab.label}
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="border-t border-border p-4">
-            <p className="text-xs font-semibold text-deep-navy">Preview workspace</p>
-            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-              Matching and payment data is not connected yet.
-            </p>
-          </div>
-        </aside>
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-12 z-20 border-b border-border bg-card/95 backdrop-blur">
-            <div className="mx-auto flex min-h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-              <div>
-                <p className="text-[11px] text-muted-foreground">Uganda Student / {activeTab?.label ?? "Dashboard"}</p>
-                <p className="text-sm font-semibold text-deep-navy">2026/2027 Admissions</p>
-              </div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-amber/30 bg-amber/10 px-3 py-1.5 text-xs font-semibold text-amber-800">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                Preview · grades not locked
-              </span>
-            </div>
-          </header>
-
-          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 md:pb-8">
-            {children}
-          </main>
-        </div>
-
-        <nav
-          aria-label="Uganda student pages"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card px-1 py-2 md:hidden"
-        >
-          {TABS.map((tab) => {
-            const active = pathname === tab.path;
-            return (
-              <Link
-                key={tab.path}
-                href={tab.path}
-                aria-current={active ? "page" : undefined}
-                className={`flex flex-col items-center gap-1 px-1 text-center text-[10px] font-medium ${
-                  active ? "text-emerald" : "text-muted-foreground"
-                }`}
-              >
-                <span className="text-xs font-bold">{tab.icon}</span>
-                <span className="max-w-full truncate">{tab.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
-    </StudentProvider>
-  );
+export default async function UgLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  await requireRole("ug_student");
+  return <UgShell>{children}</UgShell>;
 }

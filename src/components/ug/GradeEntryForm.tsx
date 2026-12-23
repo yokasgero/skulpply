@@ -3,19 +3,15 @@
 import {
   useState,
   useCallback,
+  useEffect,
 } from "react";
 
 import {
-  MOCK_COURSES,
-  MOCK_UNIVERSITY_BY_ID,
   OLEVEL_GRADES_OLD,
   ALEVEL_GRADES,
   SUBSIDIARY_GRADES,
   SITTING_YEARS,
-  computeCourseWeight,
-  qualifiesFor,
-  type MockStudentGrade,
-} from "@/lib/mock-data";
+} from "@/lib/grade-scales";
 
 /** -------- Types -------- */
 
@@ -44,11 +40,6 @@ export default function GradeEntryForm() {
   const [lockState, setLockState] = useState<
     "draft" | "submitted" | "locked" | "unlock_requested" | "admin_unlocked"
   >("draft");
-  const [computedWeights, setComputedWeights] = useState<
-    Record<string, { totalWeight: number; breakdown: string[] }> | null
-  >(null);
-  const [teaserCount, setTeaserCount] = useState<number>(0);
-
   const [form, setForm] = useState<GradeFormData>({
     curriculum_type: "old",
     gender: "",
@@ -59,11 +50,85 @@ export default function GradeEntryForm() {
   });
 
   const [errors, setErrors] = useState<FormErrors>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/ug/grades")
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error ?? "Could not load saved grades.");
+        }
+        return result;
+      })
+      .then((result) => {
+        if (!active) return;
+        if (result.grade) {
+          setForm({
+            curriculum_type: result.grade.curriculum_type,
+            gender: result.gender ?? "",
+            sitting_year: result.grade.alevel_year ?? "",
+            olevel: result.grade.olevel_json ?? {},
+            alevel: result.grade.alevel_json ?? {},
+            subsidiary: result.grade.subsidiary_json ?? {},
+          });
+          setLockState(result.grade.lock_state);
+        } else {
+          setForm((current) => ({ ...current, gender: result.gender ?? "" }));
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setErrorMessage(
+            loadError instanceof Error
+              ? loadError.message
+              : "Could not load saved grades.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   /** -------- Helpers -------- */
 
-  const OLEVEL_SUBJECTS = ["English", "Mathematics", "Biology", "Chemistry", "Physics"];
-  const ALEVEL_SUBJECTS = ["Mathematics", "Physics", "Chemistry", "Biology", "Economics", "Literature", "History", "Geography", "ICT"];
+  const OLEVEL_SUBJECTS = [
+    "English",
+    "Mathematics",
+    "Biology",
+    "Chemistry",
+    "Physics",
+    "Geography",
+    "History",
+    "Literature",
+    "Agriculture",
+    "Commerce",
+    "ICT",
+    "Religious Education",
+  ];
+  const ALEVEL_SUBJECTS = [
+    "Mathematics",
+    "Physics",
+    "Chemistry",
+    "Biology",
+    "Economics",
+    "Literature",
+    "History",
+    "Geography",
+    "ICT",
+    "Agriculture",
+    "Fine Art",
+    "Divinity",
+  ];
   const SUBSIDIARY_SUBJECTS = ["General Paper", "Sub-Maths", "Computer Studies"];
 
   const validate = useCallback((): boolean => {
@@ -83,95 +148,40 @@ export default function GradeEntryForm() {
       valid = false;
     }
 
-    // Require at least 3 O-Level and 2 A-Level entries for a meaningful teaser
-    const oCount = Object.values(form.olevel).filter(Boolean).length;
-    const aCount = Object.values(form.alevel).filter(Boolean).length;
-    if (oCount < 3) {
-      next.olevel = { _: "Enter at least 3 O-Level subjects." };
-      valid = false;
-    }
-    if (aCount < 2) {
-      next.alevel = { _: "Enter at least 2 A-Level principal subjects." };
-      valid = false;
-    }
-
     setErrors(next);
     return valid;
   }, [form]);
 
-  const computeAllWeights = useCallback(() => {
-    if (!form.sitting_year) return;
-    const student: MockStudentGrade & { gender?: string } = {
-      id: "sample-student",
-      user_id: "sample-user",
-      curriculum_type: form.curriculum_type,
-      olevel_json: form.olevel,
-      alevel_json: form.alevel,
-      alevel_year: Number(form.sitting_year) || null,
-      lock_state: "draft",
-      computed_weights_json: null,
-      locked_at: null,
-      created_at: "",
-      updated_at: "",
-      gender: form.gender || undefined,
-    };
-
-    const weights: Record<string, { totalWeight: number; breakdown: string[] }> = {};
-    let count = 0;
-
-    for (const course of MOCK_COURSES) {
-      const uni = MOCK_UNIVERSITY_BY_ID[course.university_id];
-      const { totalWeight, breakdown } = computeCourseWeight({
-        student,
-        course,
-      });
-      const q = qualifiesFor({ student, course, university: uni });
-      if (q) {
-        count += 1;
-        weights[course.id] = {
-          totalWeight,
-          breakdown: [
-            ...breakdown,
-            `Cut-off (govt): ${course.cutoff_govt}`,
-            `Qualifies: YES (${totalWeight} ≥ ${course.cutoff_govt})`,
-          ],
-        };
-      } else {
-        weights[course.id] = {
-          totalWeight,
-          breakdown: [
-            ...breakdown,
-            `Cut-off (govt): ${course.cutoff_govt}`,
-            `Qualifies: NO (${totalWeight} < ${course.cutoff_govt})`,
-          ],
-        };
-      }
-    }
-
-    setComputedWeights(weights);
-    setTeaserCount(count);
-    setLockState("submitted");
-  }, [form]);
-
-  const handlePreview = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (!validate()) return;
-    computeAllWeights();
-  }, [validate, computeAllWeights]);
-
-  const handleReset = useCallback(() => {
-    setForm({
-      curriculum_type: "old",
-      gender: "",
-      sitting_year: "",
-      olevel: {},
-      alevel: {},
-      subsidiary: {},
-    });
-    setErrors({});
-    setComputedWeights(null);
-    setTeaserCount(0);
-    setLockState("draft");
-  }, []);
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch("/api/ug/grades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          curriculum_type: form.curriculum_type,
+          gender: form.gender,
+          alevel_year: Number(form.sitting_year),
+          olevel_json: form.olevel,
+          alevel_json: form.alevel,
+          subsidiary_json: form.subsidiary,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Could not save grades.");
+      setLockState(result.grade.lock_state);
+      setSuccessMessage("Your draft grades have been saved to your account.");
+    } catch (saveError) {
+      setErrorMessage(
+        saveError instanceof Error ? saveError.message : "Could not save grades.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }, [form, validate]);
 
   const fieldValue = useCallback(
     (record: Record<string, string>, subject: string) =>
@@ -179,7 +189,14 @@ export default function GradeEntryForm() {
     [],
   );
 
-  const isLocked = lockState === "locked" || lockState === "admin_unlocked";
+  const isLocked =
+    lockState === "locked" ||
+    lockState === "submitted" ||
+    lockState === "unlock_requested";
+  const olevelGrades =
+    form.curriculum_type === "old"
+      ? OLEVEL_GRADES_OLD
+      : ["A", "B", "C", "D", "E"];
 
   /** -------- Render -------- */
 
@@ -187,12 +204,75 @@ export default function GradeEntryForm() {
     <div className="space-y-8">
       {/* Header */}
       <div>
-        <h2 className="text-2xl font-bold text-deep-navy">Grade Entry</h2>
-        <p className="text-muted-foreground mt-1">
-          Enter your O-Level and A-Level results. Skulpply calculates your PUJAB
-          weight and shows only the programmes you qualify for.
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald">
+          Uganda Student · 2026/2027
+        </p>
+        <h2 className="mt-1 text-3xl font-bold tracking-tight text-deep-navy sm:text-4xl">
+          Grade Entry
+        </h2>
+        <p className="mt-2 max-w-3xl leading-7 text-muted-foreground">
+          Save your O-Level and A-Level results securely to your account.
+          Matching will be enabled once official course data and the required
+          admission rules are verified.
         </p>
       </div>
+
+      <section className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm shadow-slate-950/[0.025] sm:grid-cols-3 sm:p-5">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald/10 text-emerald">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+              <path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v14H3.5V6A1.5 1.5 0 0 1 5 4.5Z" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M7.5 8h9M7.5 12h9M7.5 16h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+          </span>
+          <span>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Grade profile</span>
+            <span className="mt-0.5 block text-sm font-bold capitalize text-deep-navy">
+              {lockState.replaceAll("_", " ")}
+            </span>
+          </span>
+        </div>
+        <div className="flex items-center gap-3 border-t border-border pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber/10 text-amber-700">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+              <path d="M12 3.5v17m-7-3.5 7 3.5 7-3.5M5 7l7-3.5L19 7l-7 3.5L5 7Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Matching weight</span>
+            <span className="mt-0.5 block text-sm font-bold text-deep-navy">Calculated per course</span>
+          </span>
+        </div>
+        <div className="flex items-center gap-3 border-t border-border pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald/10 text-emerald">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+              <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Female affirmative bonus</span>
+            <span className="mt-0.5 block text-sm font-bold text-deep-navy">+1.5 where applicable</span>
+          </span>
+        </div>
+      </section>
+
+      {loading && (
+        <div role="status" aria-label="Loading saved grades" className="animate-pulse rounded-2xl border border-border bg-card p-5">
+          <div className="h-4 w-36 rounded bg-muted/30" />
+          <div className="mt-4 h-10 rounded-xl bg-muted/20" />
+          <div className="mt-3 h-3 w-2/3 rounded bg-muted/20" />
+        </div>
+      )}
+      {errorMessage && (
+        <p role="alert" className="status-enter rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {errorMessage}
+        </p>
+      )}
+      {successMessage && (
+        <p role="status" className="status-enter rounded-xl border border-emerald/20 bg-emerald/5 p-4 text-sm text-emerald-800">
+          {successMessage}
+        </p>
+      )}
 
       {/* Lock status badge */}
       <div className="flex items-center gap-2">
@@ -202,7 +282,7 @@ export default function GradeEntryForm() {
               ? "bg-amber/10 text-amber-800 border border-amber/20"
               : lockState === "submitted"
               ? "bg-blue/10 text-blue-800 border border-blue/20"
-              : lockState === "locked"
+                : lockState === "locked" || lockState === "admin_unlocked"
               ? "bg-emerald/10 text-emerald-800 border border-emerald/20"
               : "bg-purple/10 text-purple-800 border border-purple/20"
           }`}
@@ -213,46 +293,31 @@ export default function GradeEntryForm() {
             : lockState === "submitted"
             ? "Grades — Submitted (preview)"
             : lockState === "locked"
-            ? "Grades — Locked (paid)"
+            ? "Grades — Locked"
             : lockState === "unlock_requested"
             ? "Unlock — Pending Admin"
-            : "Grades — Admin Unlocked (edit window)"}
+            : lockState === "admin_unlocked"
+            ? "Grades — One edit approved"
+            : "Grades — Draft"}
         </span>
         {isLocked && (
           <span className="text-xs text-muted-foreground">
-            Grades are locked after DGateway payment. Use Request Edit to ask for
-            an admin unlock.
+            These grades cannot be changed in this state. Use Request Edit to
+            ask an administrator for a review.
           </span>
         )}
       </div>
 
-      {/* Teaser preview (shown before payment) */}
-      {computedWeights && (
-        <div
-          className="rounded-xl border border-emerald/20 bg-emerald/5 p-4 mb-6"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-semibold text-deep-navy">Teaser Preview</h3>
-            <span className="text-xs font-bold text-emerald tabular-nums">
-              {teaserCount} sample programmes
-            </span>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Demonstration only: these are sample records, not verified admissions data.
-            Payment and course unlocking are not connected yet.
-          </p>
-        </div>
-      )}
-
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          void handleSave();
         }}
         className="space-y-6"
       >
         <fieldset
-          disabled={isLocked}
-          className="rounded-xl border border-border bg-card p-6"
+          disabled={isLocked || loading || saving}
+          className="rounded-2xl border border-border bg-card p-5 shadow-sm shadow-slate-950/[0.025] sm:p-7"
         >
           <legend className="px-2 text-sm font-bold text-deep-navy">
             1. Curriculum & Personal Details
@@ -265,11 +330,18 @@ export default function GradeEntryForm() {
               </label>
               <select
                 value={form.curriculum_type}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, curriculum_type: e.target.value as CurriculumType }))
-                }
+                onChange={(event) => {
+                  const curriculumType = event.target.value;
+                  if (curriculumType === "old" || curriculumType === "new") {
+                    setForm((f) => ({
+                      ...f,
+                      curriculum_type: curriculumType,
+                      olevel: {},
+                    }));
+                  }
+                }}
                 disabled={isLocked}
-                className="block w-full rounded-md border-border bg-background px-3 py-2 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
+                className="block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
               >
                 <option value="old">Old Curriculum (D1–F9)</option>
                 <option value="new">New Curriculum (A–E)</option>
@@ -283,17 +355,20 @@ export default function GradeEntryForm() {
               <label className="block text-sm font-medium text-foreground mb-1">
                 Gender
               </label>
-              <div className="flex gap-3">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {["male", "female"].map((g) => (
-                  <label key={g} className="flex items-center gap-2 cursor-pointer">
+                  <label key={g} className={`interactive-press flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm transition-colors ${form.gender === g ? "border-emerald/50 bg-emerald/5 text-foreground" : "border-border bg-background text-muted-foreground"}`}>
                     <input
                       type="radio"
                       name="gender"
                       value={g}
                       checked={form.gender === g}
-                      onChange={(e) =>
-                        setForm((f) => ({ ...f, gender: e.target.value as "male" | "female" }))
-                      }
+                      onChange={(event) => {
+                        const gender = event.target.value;
+                        if (gender === "male" || gender === "female") {
+                          setForm((f) => ({ ...f, gender }));
+                        }
+                      }}
                       disabled={isLocked}
                       className="rounded text-emerald focus:ring-emerald"
                     />
@@ -314,7 +389,7 @@ export default function GradeEntryForm() {
                   setForm((f) => ({ ...f, sitting_year: Number(e.target.value) || "" }))
                 }
                 disabled={isLocked}
-                className="block w-full rounded-md border-border bg-background px-3 py-2 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
+                className="block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
               >
                 <option value="">Select year</option>
                 {SITTING_YEARS.map((y) => (
@@ -331,15 +406,16 @@ export default function GradeEntryForm() {
         </fieldset>
 
         <fieldset
-          disabled={isLocked}
-          className="rounded-xl border border-border bg-card p-6"
+          disabled={isLocked || loading || saving}
+          className="rounded-2xl border border-border bg-card p-5 shadow-sm shadow-slate-950/[0.025] sm:p-7"
         >
           <legend className="px-2 text-sm font-bold text-deep-navy">
             2. O-Level Results
           </legend>
           <p className="text-xs text-muted-foreground mb-3">
-            Select your best O-Level grades (Old: D1–F9). Best 8 count toward
-            your weight.
+            {form.curriculum_type === "old"
+              ? "Old curriculum grade scale: D1–F9."
+              : "New curriculum grade scale: A–E. Official conversion weights are not yet published."}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {OLEVEL_SUBJECTS.map((subject) => (
@@ -359,10 +435,10 @@ export default function GradeEntryForm() {
                     });
                   }}
                   disabled={isLocked}
-                  className="rounded-md border-border bg-background px-2 py-1.5 text-xs shadow-sm focus:border-emerald focus:ring-emerald"
+                  className="rounded-lg border border-border bg-background px-2.5 py-2 text-xs shadow-sm focus:border-emerald focus:ring-emerald"
                 >
                   <option value="">—</option>
-                  {OLEVEL_GRADES_OLD.map((g) => (
+                  {olevelGrades.map((g) => (
                     <option key={g} value={g}>
                       {g}
                     </option>
@@ -377,8 +453,8 @@ export default function GradeEntryForm() {
         </fieldset>
 
         <fieldset
-          disabled={isLocked}
-          className="rounded-xl border border-border bg-card p-6"
+          disabled={isLocked || loading || saving}
+          className="rounded-2xl border border-border bg-card p-5 shadow-sm shadow-slate-950/[0.025] sm:p-7"
         >
           <legend className="px-2 text-sm font-bold text-deep-navy">
             3. A-Level Principal Results
@@ -405,7 +481,7 @@ export default function GradeEntryForm() {
                     });
                   }}
                   disabled={isLocked}
-                  className="rounded-md border-border bg-background px-2 py-1.5 text-xs shadow-sm focus:border-emerald focus:ring-emerald"
+                  className="rounded-lg border border-border bg-background px-2.5 py-2 text-xs shadow-sm focus:border-emerald focus:ring-emerald"
                 >
                   <option value="">—</option>
                   {ALEVEL_GRADES.map((g) => (
@@ -423,8 +499,8 @@ export default function GradeEntryForm() {
         </fieldset>
 
         <fieldset
-          disabled={isLocked}
-          className="rounded-xl border border-border bg-card p-6"
+          disabled={isLocked || loading || saving}
+          className="rounded-2xl border border-border bg-card p-5 shadow-sm shadow-slate-950/[0.025] sm:p-7"
         >
           <legend className="px-2 text-sm font-bold text-deep-navy">
             4. Subsidiary Subjects (Optional)
@@ -450,7 +526,7 @@ export default function GradeEntryForm() {
                     });
                   }}
                   disabled={isLocked}
-                  className="rounded-md border-border bg-background px-2 py-1.5 text-xs shadow-sm focus:border-emerald focus:ring-emerald"
+                  className="rounded-lg border border-border bg-background px-2.5 py-2 text-xs shadow-sm focus:border-emerald focus:ring-emerald"
                 >
                   <option value="">—</option>
                   {SUBSIDIARY_GRADES.map((g) => (
@@ -464,38 +540,22 @@ export default function GradeEntryForm() {
           </div>
         </fieldset>
 
-        <div className="flex items-center justify-between pt-4">
+        <div className="flex flex-col-reverse items-stretch justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:p-5">
+          <span className="text-sm text-muted-foreground">
+            {isLocked ? "Editing is not available in this grade status." : "Save your grades as a private draft."}
+          </span>
           <button
-            type="button"
-            onClick={handleReset}
-            disabled={isLocked}
-            className="px-4 py-2 rounded-md border border-border bg-background hover:bg-muted/50 text-sm font-medium transition-colors disabled:opacity-50"
+            type="submit"
+            disabled={isLocked || loading || saving}
+            className="interactive-press rounded-xl bg-deep-navy px-6 py-3 font-semibold text-light-canvas shadow-lg shadow-deep-navy/20 hover:bg-deep-navy/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Reset
+            {saving ? "Saving…" : "Save Grades"}
           </button>
-
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={handlePreview}
-              disabled={isLocked || Object.values(form.alevel).filter(Boolean).length < 2}
-              className="px-4 py-2 rounded-md border border-border bg-background hover:bg-muted/50 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Preview Matches (Sample)
-            </button>
-
-            <button
-              type="button"
-              disabled
-              className="px-6 py-2.5 rounded-xl bg-deep-navy text-light-canvas font-semibold shadow-lg shadow-deep-navy/20 hover:bg-deep-navy/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              DGateway checkout unavailable
-            </button>
-          </div>
         </div>
       </form>
-      <p className="text-xs text-muted-foreground" role="status">
-        Checkout and verified course data are not connected yet; no payment will be taken.
+      <p className="text-xs text-muted-foreground">
+        Saving stores your grades in Supabase. It does not submit an admission
+        application or take payment.
       </p>
     </div>
   );

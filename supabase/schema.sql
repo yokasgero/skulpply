@@ -34,6 +34,7 @@ create table student_grades (
   curriculum_type text not null check (curriculum_type in ('old', 'new')), -- 'old' D1–F9 | 'new' A–E
   olevel_json jsonb,
   alevel_json jsonb,
+  subsidiary_json jsonb,
   alevel_year int,
   lock_state text not null check (lock_state in ('draft','submitted','locked','unlock_requested','admin_unlocked')) default 'draft',
   computed_weights_json jsonb,
@@ -135,6 +136,15 @@ create table flagged_links (
   created_at timestamptz default now()
 );
 
+create table saved_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references profiles(id) on delete cascade not null,
+  item_type text not null check (item_type in ('opportunity','master_field')),
+  item_key text not null,
+  created_at timestamptz default now(),
+  unique (user_id, item_type, item_key)
+);
+
 -- ---------------------------------------------------------------------------
 -- 6. Payments & audit ledger (DGateway unified: iotec / relworx / stripe)
 -- ---------------------------------------------------------------------------
@@ -156,6 +166,8 @@ create table payments (
 -- Indexes
 -- ---------------------------------------------------------------------------
 create index idx_student_grades_user on student_grades(user_id);
+create unique index student_grades_one_draft_per_user
+  on student_grades (user_id) where lock_state = 'draft';
 create index idx_grade_unlock_requests_grade on grade_unlock_requests(grade_id);
 create index idx_courses_university on courses(university_id);
 create index idx_courses_award_level on courses(award_level);
@@ -170,6 +182,44 @@ create index idx_payments_external_ref on payments(external_ref);
 --    Backend-enforced role isolation. Unpaid clients never receive full
 --    opportunity URLs or unlocked course lists from API responses.
 -- ---------------------------------------------------------------------------
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+set row_security = off
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = (select auth.uid())
+      and role = 'admin'
+  );
+$$;
+
+revoke all on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
+create or replace function public.can_create_student_grade_draft()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+set row_security = off
+as $$
+  select not exists (
+    select 1
+    from public.student_grades
+    where user_id = (select auth.uid())
+      and lock_state <> 'draft'
+  );
+$$;
+
+revoke all on function public.can_create_student_grade_draft() from public, anon;
+grant execute on function public.can_create_student_grade_draft() to authenticated;
+
 alter table profiles enable row level security;
 alter table student_grades enable row level security;
 alter table grade_unlock_requests enable row level security;
@@ -178,13 +228,14 @@ alter table universities enable row level security;
 alter table courses enable row level security;
 alter table opportunities enable row level security;
 alter table flagged_links enable row level security;
+alter table saved_items enable row level security;
 alter table payments enable row level security;
 
 -- Profiles: users read own profile; admins read all
 create policy "profiles_select_own" on profiles for select
   using (auth.uid() = id);
 create policy "profiles_select_admin" on profiles for select
-  using (exists (select 1 from profiles where id = auth.uid() and role = 'admin'));
+  using (public.is_admin());
 create policy "profiles_update_own" on profiles for update
   using (auth.uid() = id)
   with check (auth.uid() = id);
@@ -193,58 +244,95 @@ create policy "profiles_update_own" on profiles for update
 create policy "student_grades_select_owner_admin" on student_grades for select
   using (
     auth.uid() = user_id
-    or exists (select 1 from profiles where id = auth.uid() and role = 'admin')
+    or public.is_admin()
+  );
+create policy "student_grades_insert_draft_owner" on student_grades for insert
+  with check (
+    auth.uid() = user_id
+    and lock_state = 'draft'
+    and computed_weights_json is null
+    and locked_at is null
+    and public.can_create_student_grade_draft()
+  );
+create policy "student_grades_update_draft_owner" on student_grades for update
+  using (auth.uid() = user_id and lock_state = 'draft')
+  with check (
+    auth.uid() = user_id
+    and lock_state = 'draft'
+    and computed_weights_json is null
+    and locked_at is null
   );
 -- Grade unlock requests: owners + admins
 create policy "grade_unlock_requests_select_owner_admin" on grade_unlock_requests for select
   using (
     auth.uid() = user_id
-    or exists (select 1 from profiles where id = auth.uid() and role = 'admin')
+    or public.is_admin()
   );
 create policy "grade_unlock_requests_insert_owner" on grade_unlock_requests for insert
   with check (auth.uid() = user_id);
 create policy "grade_unlock_requests_update_admin" on grade_unlock_requests for update
-  using (exists (select 1 from profiles where id = auth.uid() and role = 'admin'));
+  using (public.is_admin());
+grant select, insert, update on grade_unlock_requests to authenticated;
 
 -- Weighting rules: public read, admin write
 create policy "weighting_rules_select_all" on weighting_rules for select using (true);
 create policy "weighting_rules_write_admin" on weighting_rules for all
-  using (exists (select 1 from profiles where id = auth.uid() and role = 'admin'));
+  using (public.is_admin());
+grant select on weighting_rules to anon, authenticated;
+grant insert, update, delete on weighting_rules to authenticated;
 
 -- Universities & courses: public read, admin write
 create policy "universities_select_all" on universities for select using (true);
 create policy "universities_write_admin" on universities for all
-  using (exists (select 1 from profiles where id = auth.uid() and role = 'admin'));
+  using (public.is_admin());
 create policy "courses_select_all" on courses for select using (true);
 create policy "courses_write_admin" on courses for all
-  using (exists (select 1 from profiles where id = auth.uid() and role = 'admin'));
+  using (public.is_admin());
+grant select on universities, courses to anon, authenticated;
+grant insert, update, delete on universities, courses to authenticated;
 
 -- Opportunities: public read approved only; admin all
 create policy "opportunities_select_approved" on opportunities for select
   using (status = 'approved');
 create policy "opportunities_write_admin" on opportunities for all
-  using (exists (select 1 from profiles where id = auth.uid() and role = 'admin'));
+  using (public.is_admin());
+grant select on opportunities to anon, authenticated;
+grant insert, update, delete on opportunities to authenticated;
 
 -- Flagged links: reporter + admin
 create policy "flagged_links_select_reporter_admin" on flagged_links for select
   using (
     auth.uid() = reporter_id
-    or exists (select 1 from profiles where id = auth.uid() and role = 'admin')
+    or public.is_admin()
   );
 create policy "flagged_links_insert_reporter" on flagged_links for insert
   with check (auth.uid() = reporter_id);
 create policy "flagged_links_update_admin" on flagged_links for update
-  using (exists (select 1 from profiles where id = auth.uid() and role = 'admin'));
+  using (public.is_admin());
+grant select, insert, update on flagged_links to authenticated;
+
+-- Saved opportunities and study fields: private to their owner
+create policy "saved_items_select_owner" on saved_items for select
+  using (auth.uid() = user_id);
+create policy "saved_items_insert_owner" on saved_items for insert
+  with check (auth.uid() = user_id);
+create policy "saved_items_delete_owner" on saved_items for delete
+  using (auth.uid() = user_id);
 
 -- Payments: owner + admin
 create policy "payments_select_owner_admin" on payments for select
   using (
     auth.uid() = user_id
-    or exists (select 1 from profiles where id = auth.uid() and role = 'admin')
+    or public.is_admin()
   );
 revoke insert, update, delete on profiles, student_grades, payments from anon, authenticated;
 grant select on profiles, student_grades, payments to authenticated;
+grant insert (user_id, curriculum_type, olevel_json, alevel_json, subsidiary_json, alevel_year)
+  on student_grades to authenticated;
+grant update (curriculum_type, olevel_json, alevel_json, subsidiary_json, alevel_year)
+  on student_grades to authenticated;
 grant update (country_code, gender, bachelors_field, theme_pref) on profiles to authenticated;
+grant select, insert, delete on saved_items to authenticated;
 
 create or replace function public.handle_new_auth_user()
 returns trigger
@@ -272,6 +360,29 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_auth_user();
+
+create or replace function public.sync_profile_email_verification()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.email_confirmed_at is distinct from old.email_confirmed_at then
+    update public.profiles
+    set email_verified = new.email_confirmed_at is not null
+    where id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.sync_profile_email_verification()
+  from public, anon, authenticated;
+
+create trigger on_auth_user_email_confirmed
+  after update of email_confirmed_at on auth.users
+  for each row execute function public.sync_profile_email_verification();
 
 -- ---------------------------------------------------------------------------
 -- 8. Seed: weighting rules (Old D1–F9 PUJAB reference + female bonus)
@@ -305,12 +416,26 @@ insert into weighting_rules (curriculum_type, level, grade_code, weight_value, f
 ('old','subsidiary','C6',1.0,0,'2026/2027',true),
 -- Female affirmative bonus +1.5
 ('old','bonus','female',0,1.5,'2026/2027',true),
--- New curriculum (A–E) placeholder — MoES formula pending; admin updates via Rules Config
+-- New-curriculum UACE keeps the A-Level scale; NLSC O-Level A–E remains unset
+-- until an official MoES conversion is published.
 ('new','alevel','A',6,0,'2026/2027',true),
 ('new','alevel','B',5,0,'2026/2027',true),
 ('new','alevel','C',4,0,'2026/2027',true),
 ('new','alevel','D',3,0,'2026/2027',true),
 ('new','alevel','E',2,0,'2026/2027',true),
+('new','alevel','O',1,0,'2026/2027',true),
+('new','alevel','F',0,0,'2026/2027',true),
+('new','olevel','A',0,0,'2026/2027',false),
+('new','olevel','B',0,0,'2026/2027',false),
+('new','olevel','C',0,0,'2026/2027',false),
+('new','olevel','D',0,0,'2026/2027',false),
+('new','olevel','E',0,0,'2026/2027',false),
+('new','subsidiary','D1',1.0,0,'2026/2027',true),
+('new','subsidiary','D2',1.0,0,'2026/2027',true),
+('new','subsidiary','C3',1.0,0,'2026/2027',true),
+('new','subsidiary','C4',1.0,0,'2026/2027',true),
+('new','subsidiary','C5',1.0,0,'2026/2027',true),
+('new','subsidiary','C6',1.0,0,'2026/2027',true),
 ('new','bonus','female',0,1.5,'2026/2027',true);
 
 -- ---------------------------------------------------------------------------

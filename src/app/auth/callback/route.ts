@@ -12,23 +12,55 @@ import { NextResponse } from "next/server";
 export async function GET(req: Request) {
   const requestUrl = new URL(req.url);
   const code = requestUrl.searchParams.get("code");
+  const signInUrl = new URL("/auth/sign-in", requestUrl.origin);
+  const supabase = await createServerSupabaseClient();
 
   if (code) {
-    const supabase = await createServerSupabaseClient();
-    await supabase.auth.exchangeCodeForSession(code);
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) {
+      console.error("Auth callback code exchange failed:", error);
+      signInUrl.searchParams.set("error", "callback");
+      return NextResponse.redirect(signInUrl);
+    }
   }
 
-  // Determine where to redirect based on whether we have a session
-  const supabase = await createServerSupabaseClient();
   const {
     data: { user },
+    error: userError,
   } = await supabase.auth.getUser();
 
-  const to = requestUrl.searchParams.get("to") || "/ug/grade-entry";
-
-  if (user) {
-    return NextResponse.redirect(new URL(to, requestUrl.origin));
+  if (userError) {
+    console.error("Auth callback session lookup failed:", userError);
+    signInUrl.searchParams.set("error", "session");
+    return NextResponse.redirect(signInUrl);
   }
 
-  return NextResponse.redirect(new URL("/auth/sign-in", requestUrl.origin));
+  if (!user) {
+    return NextResponse.redirect(signInUrl);
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, email_verified")
+    .eq("id", user.id)
+    .single();
+
+  if (profileError || !profile) {
+    console.error("Auth callback profile lookup failed:", profileError);
+    signInUrl.searchParams.set("error", "profile");
+    return NextResponse.redirect(signInUrl);
+  }
+
+  if (!profile.email_verified) {
+    signInUrl.searchParams.set("verify", "1");
+    return NextResponse.redirect(signInUrl);
+  }
+
+  const destination =
+    profile.role === "admin"
+      ? "/admin"
+      : profile.role === "intl_student"
+        ? "/global"
+        : "/ug/grade-entry";
+  return NextResponse.redirect(new URL(destination, requestUrl.origin));
 }

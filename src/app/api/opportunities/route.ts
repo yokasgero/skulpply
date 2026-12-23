@@ -6,12 +6,13 @@
  * URLs from API responses. Only approved opportunities are returned.
  *
  * Query params:
- *   country  — student's country code (e.g., "UG") for region lock
+ *   country  — optional assertion; must match the authenticated profile
  *   type     — "scholarship" | "fellowship" | "bootcamp" (optional)
  */
 
 import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
+import { hasActiveBasketSubscription } from "@/lib/opportunity-entitlements";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +20,16 @@ export async function GET(req: Request) {
   try {
     const supabase = await createServerSupabaseClient();
     const { searchParams } = new URL(req.url);
-    const country = searchParams.get("country");
+    const requestedCountry = searchParams.get("country")?.trim().toUpperCase();
     const type = searchParams.get("type");
+    const validTypes = ["scholarship", "fellowship", "bootcamp"];
+
+    if (type && type !== "all" && !validTypes.includes(type)) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid opportunity type" },
+        { status: 400 },
+      );
+    }
 
     // Get the authenticated user
     const {
@@ -49,6 +58,20 @@ export async function GET(req: Request) {
       );
     }
 
+    const country = profile.country_code?.trim().toUpperCase();
+    if (!country || !/^[A-Z]{2}$/.test(country)) {
+      return NextResponse.json(
+        { ok: false, error: "Set a valid country in your profile first" },
+        { status: 400 },
+      );
+    }
+    if (requestedCountry && requestedCountry !== country) {
+      return NextResponse.json(
+        { ok: false, error: "Country must match your profile" },
+        { status: 403 },
+      );
+    }
+
     // Build the query — only approved opportunities
     let query = supabase
       .from("opportunities")
@@ -57,11 +80,8 @@ export async function GET(req: Request) {
       )
       .eq("status", "approved");
 
-    // Region eligibility lock: filter by country
-    if (country) {
-      // eligible_countries is a text[]; match if it contains the student's country
-      query = query.contains("eligible_countries", [country]);
-    }
+    // The authenticated profile, not a caller-selected region, controls eligibility.
+    query = query.contains("eligible_countries", [country]);
 
     // Type filter
     if (type && type !== "all") {
@@ -74,24 +94,17 @@ export async function GET(req: Request) {
 
     if (error) throw error;
 
-    // 4-layer verification: only return approved (admin-reviewed) opportunities.
-    // For non-subscribed users, hide the apply_url (anti-scams: unpaid users
-    // never get full opportunity URLs).
-    const hasBasketAccess =
-      profile.role === "admin" ||
-      (profile.role === "intl_student" && true) || // intl students get basket access when subscribed
-      false;
-
     // Check subscription via payments ledger for basket_monthly/basket_yearly
-    const { data: payments } = await supabase
+    const { data: payments, error: paymentsError } = await supabase
       .from("payments")
-      .select("purpose, status")
+      .select("purpose, status, created_at")
       .eq("user_id", user.id)
       .in("purpose", ["basket_monthly", "basket_yearly"])
-      .eq("status", "succeeded");
+      .order("created_at", { ascending: false });
 
-    const activeSubscription =
-      payments?.some((p) => p.status === "succeeded") ?? false;
+    if (paymentsError) throw paymentsError;
+
+    const activeSubscription = hasActiveBasketSubscription(payments ?? []);
 
     const canSeeApplyUrls =
       profile.role === "admin" || activeSubscription;
