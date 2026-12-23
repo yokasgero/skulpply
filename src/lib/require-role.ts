@@ -48,6 +48,9 @@ export async function requireRole(requiredRole: Role) {
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   ) {
+    if (process.env.NODE_ENV === "development") {
+      return { id: "dev-preview", email: "preview@skulpply.ug" };
+    }
     redirect("/auth/sign-in");
   }
   const supabase = await createServerSupabaseClient();

@@ -255,7 +255,7 @@ export default function GlobeMotion() {
   }
 
   return (
-    <div className="relative w-full min-h-[100svh] bg-background text-foreground">
+    <div className="relative w-full min-h-[100svh] bg-transparent text-white">
       <div
         ref={triggerRef}
         className="relative w-full"
@@ -307,16 +307,14 @@ export default function GlobeMotion() {
           />
         </svg>
 
-        {/* Spinning prism globe — fixed at screen center, driven by scroll */}
+        {/* Spinning 3D glass globe — generous unclipped container at z-20 */}
         <div
           ref={globeRef}
-          className="fixed left-1/2 top-1/2 z-10 pointer-events-none"
+          className="fixed left-1/2 top-1/2 z-20 pointer-events-none"
           style={{
             transform: `translate(-50%, -50%) translate(${x}vw, ${y}vh) scale(${scale})`,
-            width: "64vw",
-            height: "64vw",
-            maxWidth: "520px",
-            maxHeight: "520px",
+            width: "min(95vw, 840px)",
+            height: "min(95vw, 840px)",
             transition: "none",
             willChange: "transform",
           }}
@@ -324,13 +322,114 @@ export default function GlobeMotion() {
           <PrismGlobe spin={springProgress * Math.PI * 2} scale={1} x={0} y={0} fallback={false} />
         </div>
 
+        {/* Orbiting category cards centered on the globe — pass BEHIND globe (z-10) & IN FRONT (z-30) */}
+        {showEnter && (
+          <div
+            className="fixed left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 lg:block"
+            style={{
+              transform: `translate(calc(-50% + ${x}vw), calc(-50% + ${y}vh))`,
+              width: "520px",
+              height: "520px",
+              zIndex: 25,
+              pointerEvents: "none",
+            }}
+          >
+            {/* Tilted orbital track matching the cards' exact path */}
+            <svg
+              aria-hidden="true"
+              viewBox="-260 -260 520 520"
+              className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+            >
+              <ellipse
+                cx="0"
+                cy="0"
+                rx="225"
+                ry="88"
+                transform="rotate(-14)"
+                fill="none"
+                stroke="rgba(16, 185, 129, 0.22)"
+                strokeWidth="1.2"
+                strokeDasharray="4 6"
+              />
+            </svg>
+          </div>
+        )}
+
+        {showEnter &&
+          [
+            {
+              title: "Explore Universities",
+              desc: "Top Degrees & Programmes across Uganda",
+              cta: "→ Discover Courses",
+              href: "/ug/course-matches",
+              accent: "text-emerald-300",
+              offset: 0,
+            },
+            {
+              title: "Scholarships & Funding",
+              desc: "Full Tuition Awards & Merit Grants",
+              cta: "→ Check Opportunities",
+              href: "/ug/verified-basket",
+              accent: "text-accent-gold",
+              offset: (Math.PI * 2) / 3,
+            },
+            {
+              title: "Career & Skill Pathways",
+              desc: "Fellowships, IT Boot Camps & Global",
+              cta: "→ Find Opportunities",
+              href: "/global",
+              accent: "text-cyan-300",
+              offset: (Math.PI * 4) / 3,
+            },
+          ].map((card) => {
+            const theta = orbitAngle + card.offset;
+            const tilt = -0.24; // matches -14deg tilted orbital ring
+            const rx = 225;
+            const ry = 88;
+            const rawX = Math.cos(theta) * rx;
+            const rawY = Math.sin(theta) * ry;
+            const ox = rawX * Math.cos(tilt) - rawY * Math.sin(tilt);
+            const oy = rawX * Math.sin(tilt) + rawY * Math.cos(tilt);
+            const depth = Math.sin(theta); // -1 (far behind globe) to +1 (front)
+            const inFront = depth > 0;
+            const cardScale = inFront ? 0.94 + depth * 0.14 : 0.72 + (depth + 1) * 0.2;
+            const cardOpacity = inFront
+              ? 0.9 + depth * 0.1
+              : Math.max(0.06, 0.48 + depth * 0.42);
+            const blurPx = inFront ? 0 : Math.abs(depth) * 3.5;
+
+            return (
+              <Link
+                key={card.title}
+                href={card.href}
+                onMouseEnter={() => { orbitPausedRef.current = true; }}
+                onMouseLeave={() => { orbitPausedRef.current = false; }}
+                style={{
+                  left: "50%",
+                  top: "50%",
+                  transform: `translate(calc(-50% + ${x}vw + ${ox.toFixed(1)}px), calc(-50% + ${y}vh + ${oy.toFixed(1)}px)) scale(${cardScale.toFixed(3)})`,
+                  opacity: cardOpacity,
+                  filter: blurPx > 0.1 ? `blur(${blurPx.toFixed(1)}px)` : "none",
+                  zIndex: inFront ? 30 : 10,
+                }}
+                className="fixed hidden max-w-[220px] rounded-2xl border border-white/15 bg-[#071324]/85 p-3.5 shadow-2xl backdrop-blur-xl transition-colors hover:border-emerald/50 lg:block"
+              >
+                <p className="text-xs font-bold text-white">{card.title}</p>
+                <p className="mt-1 text-[11px] text-slate-300">{card.desc}</p>
+                <span className={`mt-1.5 inline-block text-[11px] font-semibold ${card.accent}`}>
+                  {card.cta}
+                </span>
+              </Link>
+            );
+          })}
+
         {/* Hero — visible during enter (0–15%) */}
         <div
-          className="fixed inset-0 z-20 flex flex-col items-center justify-center px-6 pt-14 pointer-events-none transition-all duration-700"
+          className="fixed inset-0 z-30 flex flex-col items-center justify-center px-6 pt-14 pointer-events-none transition-all duration-700"
           style={{ opacity: showEnter ? 1 : 0, transform: showEnter ? "translateY(0)" : "translateY(-12px)" }}
         >
           <div className="relative grid w-full max-w-7xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-            <div className="relative z-20 max-w-xl p-2 sm:p-4">
+            <div className="relative z-30 max-w-xl p-2 sm:p-4">
               <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-emerald/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald" />
                 64 NCHE-Accredited Universities
@@ -355,75 +454,8 @@ export default function GlobeMotion() {
               </p>
             </div>
 
-            {/* Right column: 3 orbiting ring categories rotating around the globe along its tilted axis */}
-            <div
-              className="relative hidden h-[440px] items-center justify-center lg:flex"
-              onMouseEnter={() => { orbitPausedRef.current = true; }}
-              onMouseLeave={() => { orbitPausedRef.current = false; }}
-            >
-              <div className="pointer-events-none absolute h-[340px] w-[340px] rounded-full border border-emerald-300/20" />
-              <div className="pointer-events-none absolute h-[430px] w-[430px] rounded-full border border-amber-300/15" />
-              {[
-                {
-                  title: "Explore Universities",
-                  desc: "Top Degrees & Programmes across Uganda",
-                  cta: "→ Discover Courses",
-                  href: "/ug/course-matches",
-                  accent: "text-emerald-300",
-                  offset: 0,
-                },
-                {
-                  title: "Scholarships & Funding",
-                  desc: "Full Tuition Awards & Merit Grants",
-                  cta: "→ Check Opportunities",
-                  href: "/ug/verified-basket",
-                  accent: "text-accent-gold",
-                  offset: (Math.PI * 2) / 3,
-                },
-                {
-                  title: "Career & Skill Pathways",
-                  desc: "Fellowships, IT Boot Camps & Global",
-                  cta: "→ Find Opportunities",
-                  href: "/global",
-                  accent: "text-cyan-300",
-                  offset: (Math.PI * 4) / 3,
-                },
-              ].map((card) => {
-                const theta = orbitAngle + card.offset;
-                const tilt = 0.28; // tilted orbital axis matching globe rings
-                const rx = 185;
-                const ry = 105;
-                const rawX = Math.cos(theta) * rx;
-                const rawY = Math.sin(theta) * ry;
-                const ox = rawX * Math.cos(tilt) - rawY * Math.sin(tilt);
-                const oy = rawX * Math.sin(tilt) + rawY * Math.cos(tilt);
-                const depth = Math.sin(theta); // -1 (back) to +1 (front)
-                const cardScale = 0.86 + (depth + 1) * 0.1;
-                const cardOpacity = 0.55 + (depth + 1) * 0.225;
-                const zIdx = depth > 0 ? 30 : 5;
-
-                return (
-                  <Link
-                    key={card.title}
-                    href={card.href}
-                    style={{
-                      transform: `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px) scale(${cardScale.toFixed(3)})`,
-                      opacity: cardOpacity,
-                      zIndex: zIdx,
-                    }}
-                    className={`absolute max-w-[225px] rounded-2xl border border-white/15 bg-[#071324]/85 p-3.5 shadow-xl backdrop-blur-xl transition-shadow hover:border-emerald/50 hover:shadow-emerald/20 ${
-                      showEnter ? "pointer-events-auto" : "pointer-events-none"
-                    }`}
-                  >
-                    <p className="text-xs font-bold text-white">{card.title}</p>
-                    <p className="mt-1 text-[11px] text-slate-300">{card.desc}</p>
-                    <span className={`mt-1.5 inline-block text-[11px] font-semibold ${card.accent}`}>
-                      {card.cta}
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
+            {/* Right column spacer for globe & orbiting cards */}
+            <div className="relative hidden h-[440px] lg:block" aria-hidden="true" />
           </div>
           <div aria-hidden="true" className="scroll-cue fixed bottom-7 left-1/2 z-30 -translate-x-1/2 text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-white/70" style={{ opacity: showEnter ? 1 : 0 }}>
             <span className="mx-auto mb-1 block h-5 w-px bg-gradient-to-b from-emerald-300 to-transparent" />

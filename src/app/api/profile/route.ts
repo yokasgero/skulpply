@@ -5,6 +5,14 @@ import { createServerSupabaseClient } from "@/lib/supabase-server";
 export const dynamic = "force-dynamic";
 
 async function getAuthenticatedProfile() {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return {
+      response: NextResponse.json(
+        { ok: true, profile: null },
+        { status: 200 },
+      ),
+    };
+  }
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },

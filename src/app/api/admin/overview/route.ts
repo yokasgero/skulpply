@@ -6,6 +6,19 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+      return NextResponse.json({
+        ok: true,
+        metrics: {
+          pending_university_updates: 0,
+          verified_opportunities: 0,
+          suspicious_link_reports: 0,
+          grade_unlock_requests: 0,
+        },
+        requests: [],
+        payments: [],
+      });
+    }
     const supabase = await createServerSupabaseClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 });

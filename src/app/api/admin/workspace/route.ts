@@ -5,6 +5,17 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+      return NextResponse.json({
+        ok: true,
+        pending_opportunities: [],
+        opportunities: [],
+        flagged_links: [],
+        weighting_rules: [],
+        universities: [],
+        courses: [],
+      });
+    }
     const auth = await requireAdmin();
     if ("response" in auth) return auth.response;
 

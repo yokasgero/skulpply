@@ -11,9 +11,9 @@ import { OrbitControls, Stars } from "@react-three/drei";
 import * as THREE from "three";
 
 /**
- * PrismGlobe — Silky-smooth translucent 3D glass globe.
- * High-segment sphere geometry with smooth shading, clearcoat iridescence,
- * soft inner aurora core, and smooth orbital rings (zero visible polygon edges).
+ * PrismGlobe — Full-viewport-safe, silky-smooth 3D glass globe with real depth.
+ * Camera pulled back (z=6.6, fov=40) inside an unclipped container so orbital
+ * rings never clip against canvas edges.
  */
 
 interface PrismGlobeProps {
@@ -55,13 +55,13 @@ function SmoothGlobeMesh({ spin }: { spin: number }) {
     const t = state.clock.elapsedTime;
     if (groupRef.current) {
       groupRef.current.rotation.y = spin + t * SPIN_SPEED;
-      groupRef.current.rotation.x = 0.16 + Math.sin(t * 0.4) * 0.06 + spin * 0.15;
+      groupRef.current.rotation.x = 0.18 + Math.sin(t * 0.4) * 0.05 + spin * 0.12;
     }
     if (ringARef.current) {
-      ringARef.current.rotation.z = t * 0.25 + spin * 0.5;
+      ringARef.current.rotation.z = t * 0.22 + spin * 0.45;
     }
     if (ringBRef.current) {
-      ringBRef.current.rotation.z = -t * 0.18 - spin * 0.4;
+      ringBRef.current.rotation.z = -t * 0.16 - spin * 0.35;
     }
     if (ringCRef.current) {
       ringCRef.current.rotation.y = t * 0.12;
@@ -70,67 +70,78 @@ function SmoothGlobeMesh({ spin }: { spin: number }) {
 
   return (
     <group ref={groupRef}>
-      {/* Soft inner volumetric aurora core */}
+      {/* Deep inner core for 3D volumetric depth */}
       <mesh>
-        <sphereGeometry args={[0.92, 64, 64]} />
+        <sphereGeometry args={[0.78, 64, 64]} />
         <meshStandardMaterial
-          color="#0B2E36"
+          color="#06283D"
           emissive="#10B981"
-          emissiveIntensity={0.42}
-          roughness={0.35}
-          metalness={0.1}
+          emissiveIntensity={0.55}
+          roughness={0.4}
+          metalness={0.2}
           transparent
-          opacity={0.85}
+          opacity={0.92}
         />
       </mesh>
 
-      {/* Smooth outer glass/crystal sphere (no flatShading, 96x96 segments) */}
+      {/* Subtle latitude/longitude meridian sphere for 3D depth cue */}
       <mesh>
-        <sphereGeometry args={[1.16, 96, 96]} />
+        <sphereGeometry args={[1.04, 32, 24]} />
+        <meshBasicMaterial
+          color="#34D399"
+          transparent
+          opacity={0.14}
+          wireframe
+        />
+      </mesh>
+
+      {/* Smooth outer glass crystal sphere */}
+      <mesh>
+        <sphereGeometry args={[1.18, 96, 96]} />
         <meshPhysicalMaterial
           color="#0EA5E9"
           emissive="#0F2A4A"
-          emissiveIntensity={0.28}
+          emissiveIntensity={0.3}
           transparent
-          opacity={0.34}
-          roughness={0.06}
-          metalness={0.05}
+          opacity={0.32}
+          roughness={0.05}
+          metalness={0.08}
           clearcoat={1}
-          clearcoatRoughness={0.05}
-          ior={1.45}
-          reflectivity={0.9}
+          clearcoatRoughness={0.04}
+          ior={1.48}
+          reflectivity={0.95}
           transmission={0.55}
         />
       </mesh>
 
-      {/* Subtle atmospheric rim glow shell */}
+      {/* Atmospheric rim halo */}
       <mesh>
-        <sphereGeometry args={[1.24, 64, 64]} />
+        <sphereGeometry args={[1.3, 64, 64]} />
         <meshBasicMaterial
           color="#10B981"
           transparent
-          opacity={0.08}
+          opacity={0.09}
           side={THREE.BackSide}
         />
       </mesh>
 
-      {/* Smooth orbital rings */}
+      {/* Smooth orbital rings (well inside camera frustum, never clipped) */}
       <mesh ref={ringARef} rotation={[Math.PI / 2.4, 0.28, 0]}>
-        <torusGeometry args={[1.64, 0.012, 24, 160]} />
-        <meshBasicMaterial color="#10B981" transparent opacity={0.55} />
+        <torusGeometry args={[1.62, 0.014, 24, 180]} />
+        <meshBasicMaterial color="#10B981" transparent opacity={0.62} />
       </mesh>
       <mesh ref={ringBRef} rotation={[-Math.PI / 3.1, -0.35, 0.2]}>
-        <torusGeometry args={[1.84, 0.01, 24, 160]} />
-        <meshBasicMaterial color="#F59E0B" transparent opacity={0.42} />
+        <torusGeometry args={[1.86, 0.011, 24, 180]} />
+        <meshBasicMaterial color="#F59E0B" transparent opacity={0.46} />
       </mesh>
       <mesh ref={ringCRef} rotation={[0.45, 0.2, Math.PI / 5]}>
-        <torusGeometry args={[1.44, 0.008, 24, 160]} />
-        <meshBasicMaterial color="#38BDF8" transparent opacity={0.32} />
+        <torusGeometry args={[1.42, 0.009, 24, 180]} />
+        <meshBasicMaterial color="#38BDF8" transparent opacity={0.36} />
       </mesh>
 
-      <pointLight color="#10B981" intensity={2.6} distance={7} />
-      <pointLight position={[2.2, -1.4, 2]} color="#F59E0B" intensity={1.4} distance={7} />
-      <pointLight position={[-2, 1.8, 1.5]} color="#38BDF8" intensity={1.1} distance={6} />
+      <pointLight color="#10B981" intensity={3.2} distance={9} />
+      <pointLight position={[2.6, -1.6, 2.5]} color="#F59E0B" intensity={1.8} distance={8} />
+      <pointLight position={[-2.4, 2.0, 2.0]} color="#38BDF8" intensity={1.5} distance={8} />
     </group>
   );
 }
@@ -169,23 +180,23 @@ export default function PrismGlobe({
 
   return (
     <div
-      className="relative h-full w-full"
+      className="relative h-full w-full overflow-visible"
       style={{ transform: `translate(${x}px, ${y}px) scale(${scale})` }}
     >
       <GlobeErrorBoundary fallback={cssFallback}>
         <Canvas
           dpr={[1, 1.5]}
           className="!h-full !w-full"
-          camera={{ position: [0, 0, 4.4], fov: 45 }}
+          camera={{ position: [0, 0, 6.6], fov: 40 }}
           gl={{
             powerPreference: "high-performance",
             antialias: true,
             alpha: true,
           }}
         >
-          <ambientLight intensity={0.75} />
-          <directionalLight position={[5, 5, 5]} intensity={1.3} color="#ffffff" />
-          <directionalLight position={[-4, -3, -2]} intensity={0.5} color="#10B981" />
+          <ambientLight intensity={0.8} />
+          <directionalLight position={[5, 5, 5]} intensity={1.4} color="#ffffff" />
+          <directionalLight position={[-4, -3, -2]} intensity={0.6} color="#10B981" />
           <SmoothGlobeMesh spin={spin} />
           <OrbitControls enableZoom={false} enablePan={false} autoRotate={false} />
           <Stars radius={90} depth={40} count={140} factor={3.5} saturation={0.2} speed={0.8} />

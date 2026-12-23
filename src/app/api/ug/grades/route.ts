@@ -5,6 +5,14 @@ import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 async function getStudentClient() {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return {
+      response: NextResponse.json(
+        { ok: true, grade: null, gender: null },
+        { status: 200 },
+      ),
+    };
+  }
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },

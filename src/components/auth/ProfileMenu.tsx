@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentUser, signOut } from "@/lib/auth";
+import { useTheme } from "@/components/ThemeProvider";
+import { SkulpplyMark } from "@/components/SkulpplyLogo";
 
 type AccountUser = {
   id: string;
@@ -31,17 +33,7 @@ const WORKSPACE_LINKS: Record<string, Array<{ label: string; href: string }>> = 
 const NO_WORKSPACE_LINKS: Array<{ label: string; href: string }> = [];
 
 function BrandMark() {
-  return (
-    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-deep-navy text-white shadow-sm shadow-deep-navy/20">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
-        <path d="M7 4h10l4 4v8l-4 4H7l-4-4V8l4-4Z" fill="#10B981" />
-        <path
-          d="m8 8 4-2.2L16 8v2l-4 2.2L8 10V8Zm0 6 4 2.2 4-2.2v2l-4 2.2L8 16v-2Z"
-          fill="#0F2A4A"
-        />
-      </svg>
-    </span>
-  );
+  return <SkulpplyMark size={32} />;
 }
 
 function SearchIcon() {
@@ -56,6 +48,8 @@ function SearchIcon() {
 export default function ProfileMenu() {
   const router = useRouter();
   const pathname = usePathname();
+  const { setTheme } = useTheme();
+  const [darkMode, setDarkMode] = useState(false);
   const [user, setUser] = useState<AccountUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -219,6 +213,16 @@ export default function ProfileMenu() {
     router.replace("/auth/sign-in");
   }
 
+  const toggleTheme = () => {
+    const isCurrentlyDark =
+      document.documentElement.dataset.theme === "dark" ||
+      (!document.documentElement.dataset.theme &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const next = isCurrentlyDark ? "light" : "dark";
+    setTheme(next);
+    setDarkMode(next === "dark");
+  };
+
   return (
     <header
       className={`fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl ${
@@ -255,6 +259,37 @@ export default function ProfileMenu() {
                 key={item.label}
                 href={item.href}
                 className="text-xs font-medium text-slate-200 transition-colors hover:text-emerald-300"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        )}
+
+        {process.env.NODE_ENV === "development" && !isAuthRoute && (
+          <nav
+            aria-label="Dev Profile Switcher"
+            className={`hidden items-center gap-1 rounded-full border p-0.5 md:inline-flex ${
+              isLandingRoute && !user
+                ? "border-white/15 bg-white/5"
+                : "border-border bg-background"
+            }`}
+          >
+            {[
+              { label: "Uganda Student", href: "/ug/grade-entry", active: pathname.startsWith("/ug") },
+              { label: "International", href: "/global", active: pathname.startsWith("/global") },
+              { label: "Admin", href: "/admin", active: pathname.startsWith("/admin") },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                  item.active
+                    ? "bg-emerald text-[#0F2A4A]"
+                    : isLandingRoute && !user
+                      ? "text-slate-300 hover:text-white"
+                      : "text-muted-foreground hover:text-foreground"
+                }`}
               >
                 {item.label}
               </Link>
@@ -369,6 +404,19 @@ export default function ProfileMenu() {
         )}
 
         <div className={`${user || !isAuthRoute ? "ml-auto sm:ml-0" : "ml-auto"} flex shrink-0 items-center gap-2`}>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            title="Toggle Light / Dark theme"
+            className={`interactive-press grid h-8 w-8 place-items-center rounded-full border text-xs transition-colors ${
+              isLandingRoute && !user
+                ? "border-white/15 bg-white/5 text-slate-200 hover:bg-white/15"
+                : "border-border bg-background text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {darkMode ? "☀" : "☾"}
+          </button>
           {loadError && (
             <span role="status" title={loadError} className="hidden text-[10px] text-amber-700 xl:inline">
               Account status unavailable
