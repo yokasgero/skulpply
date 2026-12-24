@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentUser, signOut } from "@/lib/auth";
 import { useTheme } from "@/components/ThemeProvider";
 import { SkulpplyMark } from "@/components/SkulpplyLogo";
+import PasskeyReminderModal from "./PasskeyReminderModal";
 
 type AccountUser = {
   id: string;
@@ -32,8 +33,8 @@ const WORKSPACE_LINKS: Record<string, Array<{ label: string; href: string }>> = 
 };
 const NO_WORKSPACE_LINKS: Array<{ label: string; href: string }> = [];
 
-function BrandMark() {
-  return <SkulpplyMark size={32} />;
+function BrandMark({ dark }: { dark?: boolean }) {
+  return <SkulpplyMark size={32} variant={dark ? "dark" : "auto"} />;
 }
 
 function SearchIcon() {
@@ -224,41 +225,26 @@ export default function ProfileMenu() {
   };
 
   return (
-    <header
-      className={`fixed inset-x-0 top-0 z-50 border-b backdrop-blur-xl ${
-        isLandingRoute && !user
-          ? "border-white/10 bg-[#071324]/75 text-white shadow-lg shadow-slate-950/20"
-          : "border-border bg-card/95 text-foreground shadow-sm shadow-slate-950/[0.04]"
-      }`}
-    >
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-3 sm:px-5 lg:px-7">
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-border bg-background/85 text-foreground backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
         <Link href="/" aria-label="Skulpply home" className="flex shrink-0 items-center gap-2.5">
           <BrandMark />
-          <span className="hidden sm:block">
-            <span className={`block text-sm font-extrabold tracking-tight ${isLandingRoute && !user ? "text-white" : "text-deep-navy"}`}>
-              Skulpply
-            </span>
-            {isLandingRoute && (
-              <span className="block text-[10px] font-medium leading-none text-slate-300">
-                Education Tech Platform
-              </span>
-            )}
+          <span className="text-sm font-bold tracking-tight text-foreground">
+            Skulpply
           </span>
         </Link>
 
         {isLandingRoute && !user && (
-          <nav aria-label="Landing navigation" className="mx-auto hidden items-center gap-6 md:flex">
+          <nav aria-label="Landing navigation" className="hidden items-center gap-7 md:flex">
             {[
-              { label: "Matches", href: "/ug/course-matches" },
-              { label: "Scholarships", href: "/ug/verified-basket" },
-              { label: "Universities", href: "/ug/grade-entry" },
+              { label: "Features", href: "/#features" },
               { label: "How It Works", href: "/#how-it-works" },
-              { label: "Resources", href: "/global" },
+              { label: "FAQ", href: "/#faq" },
             ].map((item) => (
               <Link
                 key={item.label}
                 href={item.href}
-                className="text-xs font-medium text-slate-200 transition-colors hover:text-emerald-300"
+                className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
                 {item.label}
               </Link>
@@ -266,14 +252,10 @@ export default function ProfileMenu() {
           </nav>
         )}
 
-        {process.env.NODE_ENV === "development" && !isAuthRoute && (
+        {process.env.NODE_ENV === "development" && !isAuthRoute && !isLandingRoute && (
           <nav
             aria-label="Dev Profile Switcher"
-            className={`hidden items-center gap-1 rounded-full border p-0.5 md:inline-flex ${
-              isLandingRoute && !user
-                ? "border-white/15 bg-white/5"
-                : "border-border bg-background"
-            }`}
+            className="hidden items-center gap-1 rounded-full border border-border bg-background p-0.5 md:inline-flex"
           >
             {[
               { label: "Uganda", href: "/ug/grade-entry", active: pathname.startsWith("/ug") },
@@ -286,9 +268,7 @@ export default function ProfileMenu() {
                 className={`whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                   item.active
                     ? "bg-emerald text-[#071324]"
-                    : isLandingRoute && !user
-                      ? "text-slate-300 hover:text-white"
-                      : "text-muted-foreground hover:text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {item.label}
@@ -409,11 +389,7 @@ export default function ProfileMenu() {
             onClick={toggleTheme}
             aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
             title="Toggle Light / Dark theme"
-            className={`interactive-press grid h-8 w-8 place-items-center rounded-full border text-xs transition-colors ${
-              isLandingRoute && !user
-                ? "border-white/15 bg-white/5 text-slate-200 hover:bg-white/15"
-                : "border-border bg-background text-muted-foreground hover:text-foreground"
-            }`}
+            className="interactive-press grid h-8 w-8 place-items-center rounded-full border border-border bg-card text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
             {darkMode ? "☀" : "☾"}
           </button>
@@ -514,19 +490,15 @@ export default function ProfileMenu() {
                 <>
                   <Link
                     href="/auth/sign-in"
-                    className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
-                      isLandingRoute
-                        ? "border border-white/15 bg-white/5 text-white hover:bg-white/10"
-                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                    }`}
+                    className="rounded-full px-3.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                   >
                     Sign In
                   </Link>
                   <Link
                     href="/auth/sign-up"
-                    className="interactive-press rounded-full bg-emerald px-4 py-1.5 text-xs font-bold text-[#0f2a4a] shadow-sm shadow-emerald/25 hover:bg-emerald/90"
+                    className="interactive-press rounded-full bg-deep-navy px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:opacity-90"
                   >
-                    Get Matched
+                    Get Started
                   </Link>
                 </>
               )}
@@ -534,6 +506,9 @@ export default function ProfileMenu() {
           )}
         </div>
       </div>
+      {user && user.email && (
+        <PasskeyReminderModal userId={user.id} userEmail={user.email} />
+      )}
     </header>
   );
 }

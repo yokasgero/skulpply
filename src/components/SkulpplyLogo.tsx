@@ -8,40 +8,43 @@ interface SkulpplyLogoProps {
 }
 
 /**
- * Skulpply Brand Mark — Geometric ribbon-"S" hexagon combining Deep Navy (#0F2A4A)
- * and Verified Emerald (#10B981) with an Accent Gold (#F59E0B) four-point sparkle
- * star on the top-right.
+ * Skulpply Brand Mark — Exact geometric ribbon-"S" hexagon from
+ * Skulpply_Master_Specification.pdf (Page 1 Brand Identity Sheet):
+ *   • Upper interlocking S-ribbon in Verified Emerald (#10B981)
+ *   • Lower interlocking S-ribbon in Deep Navy (#0F2A4A) / Crisp White-Slate edge in dark mode
+ *   • Accent Gold (#F59E0B) 4-point sparkle star on top-right
  */
-export function SkulpplyMark({ size = 32 }: { size?: number }) {
+export function SkulpplyMark({
+  size = 34,
+  variant = "auto",
+}: {
+  size?: number;
+  variant?: "light" | "dark" | "auto";
+}) {
+  const lowerRibbonFill = variant === "dark" ? "#E2E8F0" : "#0F2A4A";
+
   return (
     <svg
       aria-hidden="true"
       width={size}
       height={size}
-      viewBox="0 0 36 36"
+      viewBox="0 0 40 40"
       fill="none"
       className="shrink-0"
     >
-      {/* Hexagon base */}
+      {/* Upper Emerald (#10B981) S-ribbon */}
       <path
-        d="M16 3.5 27.5 10.1v13.2L16 30 4.5 23.3V10.1L16 3.5Z"
-        fill="#0F2A4A"
-        stroke="#10B981"
-        strokeWidth="1.4"
-      />
-      {/* Upper emerald ribbon-S */}
-      <path
-        d="M10.5 12.2 16 9l5.5 3.2v3.3L16 18.6l-5.5-3.1v-3.3Z"
+        d="M7 13.8 L19 6.5 L31 13.8 L31 18.4 L26 15.4 L19 11.2 L12.2 15.3 L26.5 23.8 L26.5 28.4 L7 16.8 Z"
         fill="#10B981"
       />
-      {/* Lower emerald/teal ribbon-S */}
+      {/* Lower Deep Navy (#0F2A4A / light slate in dark lockup) S-ribbon */}
       <path
-        d="M10.5 20.5 16 23.7l5.5-3.2v-3.2L16 20.4l-5.5-3.1v3.2Z"
-        fill="#34D399"
+        d="M31 26.2 L19 33.5 L7 26.2 L7 21.6 L12 24.6 L19 28.8 L25.8 24.7 L11.5 16.2 L11.5 11.6 L31 23.2 Z"
+        fill={lowerRibbonFill}
       />
-      {/* Accent Gold (#F59E0B) 4-point sparkle star on top-right */}
+      {/* Accent Gold (#F59E0B) 4-point sparkle star at top-right */}
       <path
-        d="M29.5 2.5 30.6 5.4 33.5 6.5 30.6 7.6 29.5 10.5 28.4 7.6 25.5 6.5 28.4 5.4 29.5 2.5Z"
+        d="M33.5 3 L34.6 6.2 L37.8 7.3 L34.6 8.4 L33.5 11.6 L32.4 8.4 L29.2 7.3 L32.4 6.2 Z"
         fill="#F59E0B"
       />
     </svg>
@@ -50,7 +53,7 @@ export function SkulpplyMark({ size = 32 }: { size?: number }) {
 
 export default function SkulpplyLogo({
   variant = "auto",
-  size = 32,
+  size = 34,
   showWordmark = true,
   subtitle,
 }: SkulpplyLogoProps) {
@@ -69,7 +72,7 @@ export default function SkulpplyLogo({
 
   return (
     <span className="inline-flex items-center gap-2.5">
-      <SkulpplyMark size={size} />
+      <SkulpplyMark size={size} variant={variant} />
       {showWordmark && (
         <span className="text-left leading-tight">
           <span className={`block text-sm font-extrabold tracking-tight ${titleColor}`}>

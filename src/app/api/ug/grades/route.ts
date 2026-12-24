@@ -31,7 +31,7 @@ async function getStudentClient() {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role, gender, email_verified")
+    .select("role, gender, email_verified, education_type")
     .eq("id", user.id)
     .single();
 
@@ -76,6 +76,7 @@ export async function GET() {
       ok: true,
       grade,
       gender: result.profile.gender,
+      education_type: result.profile.education_type ?? "old",
     });
   } catch (error) {
     console.error("Grade fetch error:", error);

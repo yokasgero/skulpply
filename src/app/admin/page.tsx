@@ -66,6 +66,16 @@ type UniversityRow = {
   district: string | null;
 };
 
+type NationalityRow = {
+  id: string;
+  code: string;
+  name: string;
+  dial_code: string;
+  phone_min_digits: number;
+  phone_max_digits: number;
+  is_active: boolean;
+};
+
 type WorkspaceData = {
   pending_opportunities: OpportunityRow[];
   opportunities: OpportunityRow[];
@@ -73,6 +83,7 @@ type WorkspaceData = {
   weighting_rules: WeightRuleRow[];
   universities: UniversityRow[];
   courses: { id: string; name: string }[];
+  nationalities: NationalityRow[];
 };
 
 const FALLBACK_PUBLIC_UNIVERSITIES: UniversityRow[] = [
@@ -95,6 +106,11 @@ export default function AdminDashboardPage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const [universitySearch, setUniversitySearch] = useState("");
+  const [newCountryCode, setNewCountryCode] = useState("");
+  const [newCountryName, setNewCountryName] = useState("");
+  const [newDialCode, setNewDialCode] = useState("+");
+  const [newMinDigits, setNewMinDigits] = useState("9");
+  const [newMaxDigits, setNewMaxDigits] = useState("9");
 
   const load = useCallback(async () => {
     const [overviewRes, workspaceRes] = await Promise.all([
@@ -133,6 +149,60 @@ export default function AdminDashboardPage() {
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Review failed");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function addNationality(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("add-nationality");
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch("/api/admin/nationalities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: newCountryCode,
+          name: newCountryName,
+          dial_code: newDialCode,
+          phone_min_digits: Number(newMinDigits),
+          phone_max_digits: Number(newMaxDigits),
+        }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "Could not add nationality");
+      setNewCountryCode("");
+      setNewCountryName("");
+      setNewDialCode("+");
+      setNewMinDigits("9");
+      setNewMaxDigits("9");
+      setNotice(`Added nationality ${result.nationality.name} (${result.nationality.dial_code}).`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add nationality");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function toggleNationality(item: NationalityRow) {
+    setBusy(item.id);
+    setError("");
+    setNotice("");
+    try {
+      const res = await fetch("/api/admin/nationalities", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, is_active: !item.is_active }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error ?? "Could not update nationality");
+      setNotice(`${item.name} is now ${!item.is_active ? "active" : "hidden"} on Sign-Up.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update nationality");
     } finally {
       setBusy("");
     }
@@ -666,6 +736,90 @@ export default function AdminDashboardPage() {
             ))}
           </ul>
         )}
+      </section>
+
+      {/* 9. Nationalities Manager (feeds Sign-Up dropdown) */}
+      <section id="nationalities" className="scroll-mt-32 rounded-2xl border border-border bg-card">
+        <header className="border-b border-border p-5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald">Sign-Up Configuration</p>
+          <h3 className="mt-1 font-bold text-deep-navy">Nationalities Manager</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Add or toggle nationalities available in the student Sign-Up dropdown.
+          </p>
+        </header>
+        <form onSubmit={(e) => void addNationality(e)} className="grid gap-3 border-b border-border p-5 sm:grid-cols-[90px_1fr_100px_90px_90px_auto]">
+          <input
+            required
+            maxLength={2}
+            minLength={2}
+            value={newCountryCode}
+            onChange={(e) => setNewCountryCode(e.target.value.toUpperCase())}
+            placeholder="ISO (UG)"
+            className="rounded-xl border border-border bg-background px-3 py-2 text-xs uppercase"
+          />
+          <input
+            required
+            minLength={2}
+            value={newCountryName}
+            onChange={(e) => setNewCountryName(e.target.value)}
+            placeholder="Country name (e.g. Tanzania)"
+            className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
+          />
+          <input
+            required
+            value={newDialCode}
+            onChange={(e) => setNewDialCode(e.target.value)}
+            placeholder="Dial (+255)"
+            className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
+          />
+          <input
+            type="number"
+            min={4}
+            max={15}
+            required
+            value={newMinDigits}
+            onChange={(e) => setNewMinDigits(e.target.value)}
+            placeholder="Min digits"
+            title="Minimum national digits"
+            className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
+          />
+          <input
+            type="number"
+            min={4}
+            max={15}
+            required
+            value={newMaxDigits}
+            onChange={(e) => setNewMaxDigits(e.target.value)}
+            placeholder="Max digits"
+            title="Maximum national digits"
+            className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
+          />
+          <button
+            type="submit"
+            disabled={busy === "add-nationality"}
+            className="rounded-xl bg-emerald px-4 py-2 text-xs font-bold text-[#0F2A4A] disabled:opacity-50"
+          >
+            {busy === "add-nationality" ? "Adding…" : "Add Country"}
+          </button>
+        </form>
+        <div className="flex flex-wrap gap-2 p-5">
+          {(workspace?.nationalities ?? []).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              disabled={busy === item.id}
+              onClick={() => void toggleNationality(item)}
+              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                item.is_active
+                  ? "border-emerald/40 bg-emerald/10 text-emerald"
+                  : "border-border bg-background text-muted-foreground"
+              }`}
+            >
+              {item.name} ({item.code} · {item.dial_code} · {item.phone_min_digits}
+              {item.phone_max_digits !== item.phone_min_digits ? `–${item.phone_max_digits}` : ""}d) · {item.is_active ? "Active" : "Hidden"}
+            </button>
+          ))}
+        </div>
       </section>
 
       {/* 8. Payments & Audit Log */}

@@ -138,6 +138,13 @@ input,
 select,
 textarea {
   -webkit-tap-highlight-color: transparent;
+  transition:
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 button:not(:disabled),
@@ -168,50 +175,51 @@ textarea:focus {
 }
 
 .page-transition {
-  animation: page-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: page-enter 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .origin-menu {
   transform-origin: var(--origin-x, 100%) var(--origin-y, 0%);
-  animation: origin-menu-in 220ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+  animation: origin-menu-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .origin-modal {
   transform-origin: var(--origin-x, 50%) var(--origin-y, 50%);
-  animation: origin-menu-in 260ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+  animation: origin-menu-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .status-enter {
-  animation: status-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: status-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .card-lift {
   transition:
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 200ms ease,
-    box-shadow 200ms ease;
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms ease,
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .card-lift:hover {
-  transform: translateY(-2px);
+  transform: translate3d(0, -3px, 0);
   border-color: rgb(16 185 129 / 40%);
-  box-shadow: 0 12px 28px rgb(7 13 25 / 14%);
+  box-shadow: 0 14px 32px rgb(7 13 25 / 12%);
 }
 
 .tab-indicator {
   transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    box-shadow 160ms ease;
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .interactive-press {
   transition:
-    transform 120ms ease,
-    background-color 160ms ease,
-    color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease;
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease,
+    color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
 }
 
 .interactive-press:active {
@@ -354,6 +362,24 @@ textarea:focus {
 @keyframes globe-orbit {
   to {
     transform: rotateX(72deg) rotate(360deg);
+  }
+}
+
+@keyframes marquee-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes wave-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-42%, 0, 0);
   }
 }
 

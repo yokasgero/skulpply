@@ -33,7 +33,12 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     error,
   } = await supabase.auth.getUser();
 
-  if (error) throw error;
+  if (error) {
+    if (error.name === "AuthSessionMissingError" || error.status === 400) {
+      return null;
+    }
+    throw error;
+  }
   if (!user) return null;
 
   const { data: profile, error: profileError } = await supabase
@@ -63,11 +68,17 @@ export async function signUpWithEmail({
   password,
   role,
   country_code,
+  full_name,
+  phone,
+  education_type,
 }: {
   email: string;
   password: string;
   role: Role;
   country_code?: string;
+  full_name?: string;
+  phone?: string;
+  education_type?: "old" | "new";
 }) {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return { data: null, error: new Error("Supabase not configured") };
@@ -80,6 +91,9 @@ export async function signUpWithEmail({
       data: {
         role,
         country_code: country_code ?? null,
+        full_name: full_name ?? null,
+        phone: phone ?? null,
+        education_type: education_type ?? "old",
       },
       emailRedirectTo:
         typeof window === "undefined"

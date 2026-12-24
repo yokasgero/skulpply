@@ -1,18 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import Link from "next/link";
 
+import { signInWithEmail, signInWithGoogle } from "@/lib/auth";
 import {
-  signInWithEmail,
-  signInWithGoogle,
-  signUpWithEmail,
-} from "@/lib/auth";
-import {
-  createBrowserSupabaseClient,
-  type Role,
-} from "@/lib/supabase";
+  authenticateWithPasskey,
+  isWebAuthnSupported,
+  PASSKEY_SKIPPED_KEY,
+  registerPasskeyForUser,
+} from "@/lib/passkey-client";
+import { createBrowserSupabaseClient, type Role } from "@/lib/supabase";
 import CustomLogo from "./CustomLogo";
 import OtpReelBox from "./OtpReelBox";
 import MorphingPinwheelLoader from "./MorphingPinwheelLoader";
@@ -28,45 +26,85 @@ function isRole(value: unknown): value is Role {
   return value === "ug_student" || value === "intl_student" || value === "admin";
 }
 
-async function defaultMockVerifyCode(code: string): Promise<boolean> {
-  await new Promise((resolve) => setTimeout(resolve, 1400));
-  return code === "090810";
+interface NationalityOption {
+  code: string;
+  name: string;
+  dial_code: string;
+  phone_min_digits: number;
+  phone_max_digits: number;
 }
+
+const DEFAULT_NATIONALITIES: NationalityOption[] = [
+  { code: "UG", name: "Uganda", dial_code: "+256", phone_min_digits: 9, phone_max_digits: 9 },
+  { code: "KE", name: "Kenya", dial_code: "+254", phone_min_digits: 9, phone_max_digits: 9 },
+  { code: "TZ", name: "Tanzania", dial_code: "+255", phone_min_digits: 9, phone_max_digits: 9 },
+  { code: "RW", name: "Rwanda", dial_code: "+250", phone_min_digits: 9, phone_max_digits: 9 },
+];
 
 export default function SignInForm({
   initialMessage = "",
   initialError = "",
   logo,
-  primaryColor = "#5B61F4",
+  primaryColor = "#10B981",
   codeLength = 6,
-  onVerifyCode = defaultMockVerifyCode,
 }: {
   initialMessage?: string;
   initialError?: string;
   logo?: ReactNode;
   primaryColor?: string;
   codeLength?: number;
-  onVerifyCode?: (code: string) => Promise<boolean>;
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const [isSignUp, setIsSignUp] = useState(() => pathname.includes("sign-up"));
+
+  // Shared credentials
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"ug_student" | "intl_student">("ug_student");
-  const [countryCode, setCountryCode] = useState("");
+
+  // Sign-Up fields (Country first -> automatic dial code prefix & rules)
+  const [fullName, setFullName] = useState("");
+  const [nationality, setNationality] = useState("UG");
+  const [phoneLocal, setPhoneLocal] = useState("");
+  const [educationType, setEducationType] = useState<"old" | "new">("old");
+  const [nationalities, setNationalities] = useState<NationalityOption[]>(DEFAULT_NATIONALITIES);
+  const [createdUserId, setCreatedUserId] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialError);
   const [message, setMessage] = useState(initialMessage);
 
-  // OTP Verification flow state (Login <-> OTP)
-  const [view, setView] = useState<"login" | "otp">("login");
+  // OTP + Passkey Setup flow state
+  const [view, setView] = useState<"auth" | "otp" | "passkey_setup">("auth");
   const [otpPhase, setOtpPhase] = useState<"entry" | "checking" | "error" | "verified">("entry");
   const [digits, setDigits] = useState<string[]>(() => Array(codeLength).fill(""));
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
   const [resendSeconds, setResendSeconds] = useState(30);
+  const [devCodeHint, setDevCodeHint] = useState<string | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
-  const isSignUp = pathname.includes("sign-up");
+  useEffect(() => {
+    setIsSignUp(pathname.includes("sign-up"));
+  }, [pathname]);
+
+  useEffect(() => {
+    fetch("/api/nationalities")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.nationalities?.length) {
+          setNationalities(data.nationalities);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const selectedCountry = useMemo(
+    () =>
+      nationalities.find((n) => n.code === nationality) ??
+      DEFAULT_NATIONALITIES[0],
+    [nationalities, nationality],
+  );
 
   useEffect(() => {
     if (view !== "otp" || resendSeconds <= 0) return;
@@ -81,9 +119,33 @@ export default function SignInForm({
     }
   }, [view, otpPhase]);
 
-  const openOtpScreen = () => {
+  const switchMode = (nextSignUp: boolean) => {
     setError("");
     setMessage("");
+    setIsSignUp(nextSignUp);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(
+        null,
+        "",
+        nextSignUp ? "/auth/sign-up" : "/auth/sign-in",
+      );
+    }
+  };
+
+  const triggerOtpSend = async (targetEmail: string, targetName: string, userId?: string) => {
+    const res = await fetch("/api/auth/send-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user_id: userId,
+        email: targetEmail,
+        name: targetName,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (data?.dev_code) {
+      setDevCodeHint(data.dev_code);
+    }
     setDigits(Array(codeLength).fill(""));
     setOtpPhase("entry");
     setResendSeconds(30);
@@ -95,9 +157,7 @@ export default function SignInForm({
     next[index] = digit;
     setDigits(next);
 
-    if (otpPhase === "error") {
-      setOtpPhase("entry");
-    }
+    if (otpPhase === "error") setOtpPhase("entry");
 
     if (digit && index < codeLength - 1) {
       inputRefs.current[index + 1]?.focus();
@@ -107,8 +167,16 @@ export default function SignInForm({
     const joined = next.join("");
     if (joined.length === codeLength && next.every((d) => d !== "")) {
       setOtpPhase("checking");
-      const valid = await onVerifyCode(joined);
-      if (valid) {
+      const res = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          code: joined,
+        }),
+      });
+      const result = await res.json().catch(() => ({ verified: false }));
+      if (res.ok && result.verified) {
         setOtpPhase("verified");
       } else {
         setOtpPhase("error");
@@ -135,85 +203,82 @@ export default function SignInForm({
     setMessage("");
 
     try {
+      const normalizedEmail = email.trim().toLowerCase();
+
       if (isSignUp) {
-        const normalizedCountry =
-          role === "ug_student" ? "UG" : countryCode.trim().toUpperCase();
-        if (!/^[A-Z]{2}$/.test(normalizedCountry)) {
-          setError("Enter a valid two-letter country code.");
+        if (fullName.trim().length < 2) {
+          setError("Enter your full names.");
+          return;
+        }
+        const cleanDigits = phoneLocal.replace(/\D/g, "").replace(/^0+/, "");
+        if (
+          cleanDigits.length < selectedCountry.phone_min_digits ||
+          cleanDigits.length > selectedCountry.phone_max_digits
+        ) {
+          const reqLen =
+            selectedCountry.phone_min_digits === selectedCountry.phone_max_digits
+              ? `${selectedCountry.phone_min_digits}`
+              : `${selectedCountry.phone_min_digits}–${selectedCountry.phone_max_digits}`;
+          setError(
+            `Enter ${reqLen} national digits for ${selectedCountry.name} (without ${selectedCountry.dial_code}).`,
+          );
           return;
         }
 
-        const { data, error: signUpError } = await signUpWithEmail({
-          email: email.trim().toLowerCase(),
-          password,
-          role,
-          country_code: normalizedCountry,
+        const signUpRes = await fetch("/api/auth/sign-up", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: normalizedEmail,
+            password,
+            full_name: fullName.trim(),
+            phone_local: cleanDigits,
+            country_code: selectedCountry.code,
+            education_type: educationType,
+          }),
         });
-        if (signUpError) throw signUpError;
-        if (!data) throw new Error("Supabase did not return the account result.");
-        if (!data.user) {
-          throw new Error("Supabase did not return a newly created account.");
+        const signUpResult = await signUpRes.json();
+        if (!signUpRes.ok) {
+          throw new Error(signUpResult.error ?? "Could not create account.");
         }
 
-        if (!data.session) {
-          setMessage(
-            "Account created. Check your email and confirm the address before signing in.",
-          );
-          return;
-        }
-
-        const { data: profile, error: profileError } =
-          await createBrowserSupabaseClient()
-            .from("profiles")
-            .select("role, email_verified")
-            .eq("id", data.user.id)
-            .single();
-        if (profileError) throw profileError;
-        if (!profile.email_verified) {
-          const { error: signOutError } =
-            await createBrowserSupabaseClient().auth.signOut();
-          if (signOutError) throw signOutError;
-          setMessage(
-            "Account created. Confirm your email before accessing Skulpply.",
-          );
-          return;
-        }
-        if (!isRole(profile.role)) {
-          throw new Error("Your account has an unsupported role.");
-        }
-        router.replace(DASHBOARD_BY_ROLE[profile.role]);
+        setCreatedUserId(signUpResult.user_id ?? "");
+        await triggerOtpSend(normalizedEmail, fullName.trim(), signUpResult.user_id);
         return;
       }
 
       const { data, error: signInError } = await signInWithEmail({
-        email: email.trim().toLowerCase(),
+        email: normalizedEmail,
         password,
       });
       if (signInError) throw signInError;
-      if (!data) throw new Error("Supabase did not return the sign-in result.");
-      if (!data.user) throw new Error("Supabase did not return a signed-in user.");
+      if (!data?.user) throw new Error("Sign in failed.");
 
       const { data: profile, error: profileError } =
         await createBrowserSupabaseClient()
           .from("profiles")
-          .select("role, email_verified")
+          .select("role, email_verified, full_name")
           .eq("id", data.user.id)
           .single();
       if (profileError) throw profileError;
+
       if (!profile.email_verified) {
-        const { error: signOutError } =
-          await createBrowserSupabaseClient().auth.signOut();
-        if (signOutError) throw signOutError;
-        setMessage("Confirm your email address before signing in.");
+        await createBrowserSupabaseClient().auth.signOut();
+        await triggerOtpSend(
+          normalizedEmail,
+          profile.full_name || "Student",
+          data.user.id,
+        );
         return;
       }
+
       if (!isRole(profile.role)) {
         throw new Error("Your account has an unsupported role.");
       }
 
       router.replace(DASHBOARD_BY_ROLE[profile.role]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign in failed");
+      setError(err instanceof Error ? err.message : "Authentication failed");
     } finally {
       setLoading(false);
     }
@@ -232,30 +297,80 @@ export default function SignInForm({
     }
   };
 
+  const handlePasskeySignIn = async () => {
+    setPasskeyBusy(true);
+    setError("");
+    try {
+      await authenticateWithPasskey();
+      setMessage("Passkey verified! Redirecting to your portal…");
+      router.replace("/ug/grade-entry");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Passkey sign-in failed.");
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
+
+  const handleSetupPasskey = async () => {
+    setPasskeyBusy(true);
+    setError("");
+    try {
+      await registerPasskeyForUser({
+        userId: createdUserId || email.trim().toLowerCase(),
+        userName: fullName.trim() || "Skulpply Student",
+        userEmail: email.trim().toLowerCase(),
+      });
+      setMessage("Passkey saved! Sign in anytime with biometrics or your device PIN.");
+      setView("auth");
+      switchMode(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not set up Passkey.");
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
+
+  const handleSkipPasskey = () => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem(PASSKEY_SKIPPED_KEY, String(Date.now()));
+    }
+    setMessage("Email verified! You can sign in now and set up a Passkey anytime.");
+    setView("auth");
+    switchMode(false);
+  };
+
   return (
     <div className="mt-14 flex min-h-[calc(100svh-3.5rem)] items-center justify-center px-4 py-10">
       <div className="w-full max-w-md overflow-hidden rounded-3xl border border-border bg-card shadow-2xl shadow-slate-950/15">
-        {/* Layered wavy dark-to-purple/indigo header */}
+        {/* Layered Animated Wave Header with high-contrast Skulpply Logo badge */}
         <div
-          className="relative overflow-hidden px-7 pb-10 pt-6 text-white"
+          className="relative overflow-hidden px-7 pb-12 pt-6 text-white"
           style={{
-            background: `linear-gradient(135deg, #0F172A 0%, #1E1B4B 52%, ${primaryColor} 100%)`,
+            background: "linear-gradient(135deg, #070D19 0%, #0F2A4A 54%, #0D6A5B 100%)",
           }}
         >
           <div className="relative z-10 flex items-center justify-between">
             <div
-              className="flex items-center gap-2.5 transition-opacity duration-200"
+              className="flex items-center gap-3 transition-opacity duration-200"
               style={{ opacity: view === "otp" ? 0 : 1 }}
             >
-              <CustomLogo logo={logo} size={34} className="rounded-xl bg-[#0f2a4a]/75 p-1 shadow-md" />
-              <span className="text-sm font-extrabold tracking-tight">
-                Skulpply
-              </span>
+              {/* Crisp white-backed logo container so logo never disappears into the dark background */}
+              <div className="rounded-xl bg-white/95 p-1.5 shadow-md ring-1 ring-white/40">
+                <CustomLogo logo={logo} size={28} />
+              </div>
+              <div>
+                <span className="block text-sm font-extrabold tracking-tight text-white">
+                  Skulpply
+                </span>
+                <span className="block text-[10px] font-medium text-emerald-200">
+                  Education Tech Platform
+                </span>
+              </div>
             </div>
             {view === "otp" && (
               <button
                 type="button"
-                onClick={() => setView("login")}
+                onClick={() => setView("auth")}
                 className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white backdrop-blur hover:bg-white/25"
               >
                 ← Back
@@ -263,7 +378,6 @@ export default function SignInForm({
             )}
           </div>
 
-          {/* Envelope graphic with logo cleanly centered on top (zero overlap) */}
           {view === "otp" && (
             <div
               style={{
@@ -275,58 +389,187 @@ export default function SignInForm({
                 <svg aria-hidden="true" viewBox="0 0 96 64" fill="none" className="absolute inset-0 h-full w-full text-white/25">
                   <path d="M4 6 L48 36 L92 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                <div className="relative z-10 rounded-xl bg-[#0f2a4a] p-1.5 shadow-lg ring-2 ring-white/25">
-                  <CustomLogo logo={logo} size={28} />
+                <div className="relative z-10 rounded-xl bg-white/95 p-1.5 shadow-lg">
+                  <CustomLogo logo={logo} size={26} />
                 </div>
               </div>
             </div>
           )}
 
-          {/* Layered SVG wave */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 400 48"
-            preserveAspectRatio="none"
-            className="pointer-events-none absolute -bottom-px left-0 h-8 w-full"
-          >
-            <path
-              d="M0 24 Q 100 48 200 24 T 400 24 L 400 48 L 0 48 Z"
-              fill="var(--app-surface)"
-              fillOpacity="0.35"
-            />
-            <path
-              d="M0 32 Q 110 8 220 30 T 400 26 L 400 48 L 0 48 Z"
-              fill="var(--app-surface)"
-            />
-          </svg>
+          {/* Smoothly animated dual-layer SVG wave */}
+          <div className="pointer-events-none absolute -bottom-px left-0 h-9 w-[200%] overflow-hidden">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 800 48"
+              preserveAspectRatio="none"
+              className="h-full w-full"
+              style={{ animation: "wave-drift 14s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate", willChange: "transform" }}
+            >
+              <path
+                d="M0 24 Q 100 44 200 24 T 400 24 T 600 24 T 800 24 L 800 48 L 0 48 Z"
+                fill="var(--app-surface)"
+                fillOpacity="0.38"
+              />
+              <path
+                d="M0 30 Q 100 10 200 30 T 400 30 T 600 30 T 800 30 L 800 48 L 0 48 Z"
+                fill="var(--app-surface)"
+              />
+            </svg>
+          </div>
         </div>
 
-        {/* Body */}
         <div className="p-7 pt-4">
-          {view === "login" ? (
-            <div className="page-transition">
-              <div className="mb-6">
+          {view === "auth" && (
+            <div key={isSignUp ? "signup-pane" : "signin-pane"} className="page-transition">
+              {/* Animated pill switcher with smooth sliding thumb between Sign In & Sign Up */}
+              <div className="relative mb-5 grid grid-cols-2 rounded-xl border border-border bg-background p-1">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-1 top-1 w-[calc(50%-0.25rem)] rounded-lg bg-card shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{
+                    transform: isSignUp ? "translate3d(100%, 0, 0)" : "translate3d(0%, 0, 0)",
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => switchMode(false)}
+                  className={`relative z-10 rounded-lg py-2 text-xs font-bold transition-colors duration-200 ${
+                    !isSignUp
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode(true)}
+                  className={`relative z-10 rounded-lg py-2 text-xs font-bold transition-colors duration-200 ${
+                    isSignUp
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+
+              <div className="mb-5">
                 <h2 className="text-2xl font-bold text-foreground">
-                  {isSignUp ? "Create Account" : "Welcome Back"}
+                  {isSignUp ? "Create Student Account" : "Welcome Back"}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {isSignUp
-                    ? "Join Skulpply to match your grades to university programmes."
-                    : "Sign in to access your course matches and verified basket."}
+                    ? "Select your country first to apply local phone rules, then verify your email."
+                    : "Sign in with your password, Google, or a Passkey."}
                 </p>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-3.5">
+                {isSignUp && (
+                  <>
+                    <div>
+                      <label htmlFor="full-name" className="mb-1 block text-xs font-semibold text-foreground">
+                        Full Names
+                      </label>
+                      <input
+                        id="full-name"
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="block w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
+                        placeholder="e.g. Sarah Namukasa"
+                      />
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="nationality" className="mb-1 block text-xs font-semibold text-foreground">
+                          Country / Nationality
+                        </label>
+                        <div className="relative">
+                          <select
+                            id="nationality"
+                            value={nationality}
+                            onChange={(e) => setNationality(e.target.value)}
+                            className="block w-full appearance-none rounded-xl border border-border bg-background py-2.5 pl-3 pr-8 text-sm"
+                          >
+                            {nationalities.map((n) => (
+                              <option key={n.code} value={n.code}>
+                                {n.name}
+                              </option>
+                            ))}
+                          </select>
+                          <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
+                            ▼
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <label htmlFor="education-type" className="mb-1 block text-xs font-semibold text-foreground">
+                          Education Type
+                        </label>
+                        <div className="relative">
+                          <select
+                            id="education-type"
+                            value={educationType}
+                            onChange={(e) => setEducationType(e.target.value as "old" | "new")}
+                            className="block w-full appearance-none rounded-xl border border-border bg-background py-2.5 pl-3 pr-8 text-sm"
+                          >
+                            <option value="old">Old Curriculum (D1–F9)</option>
+                            <option value="new">New Curriculum (A–E)</option>
+                          </select>
+                          <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
+                            ▼
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="phone-number" className="mb-1 block text-xs font-semibold text-foreground">
+                        Phone Number ({selectedCountry.phone_min_digits}
+                        {selectedCountry.phone_max_digits !== selectedCountry.phone_min_digits
+                          ? `–${selectedCountry.phone_max_digits}`
+                          : ""}{" "}
+                        digits)
+                      </label>
+                      <div className="flex overflow-hidden rounded-xl border border-border bg-background focus-within:border-emerald focus-within:ring-2 focus-within:ring-emerald/20">
+                        <span className="inline-flex shrink-0 items-center border-r border-border bg-muted/40 px-3 text-xs font-bold tabular-nums text-foreground">
+                          {selectedCountry.dial_code}
+                        </span>
+                        <input
+                          id="phone-number"
+                          type="tel"
+                          inputMode="numeric"
+                          required
+                          value={phoneLocal}
+                          onChange={(e) =>
+                            setPhoneLocal(e.target.value.replace(/\D/g, ""))
+                          }
+                          maxLength={selectedCountry.phone_max_digits + 1}
+                          className="min-w-0 flex-1 border-0 bg-transparent px-3 py-2.5 text-sm tabular-nums focus:ring-0"
+                          placeholder={
+                            selectedCountry.code === "UG" ? "770123456" : "National number"
+                          }
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-foreground">
+                  <label htmlFor="email-addr" className="mb-1 block text-xs font-semibold text-foreground">
                     Email address
                   </label>
                   <input
+                    id="email-addr"
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="block w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm shadow-sm"
+                    className="block w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
                     placeholder="you@example.com"
                   />
                 </div>
@@ -336,14 +579,13 @@ export default function SignInForm({
                     <label htmlFor="password" className="block text-xs font-semibold text-foreground">
                       Password
                     </label>
-                    {!isSignUp && (
+                    {!isSignUp && email.includes("@") && (
                       <button
                         type="button"
-                        onClick={openOtpScreen}
-                        style={{ color: primaryColor }}
-                        className="text-xs font-semibold hover:underline"
+                        onClick={() => void triggerOtpSend(email.trim().toLowerCase(), "Student")}
+                        className="text-xs font-semibold text-emerald hover:underline"
                       >
-                        Forgot password?
+                        Verify with OTP
                       </button>
                     )}
                   </div>
@@ -353,55 +595,11 @@ export default function SignInForm({
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="block w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm shadow-sm"
+                    className="block w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
                     minLength={isSignUp ? 8 : undefined}
                     autoComplete={isSignUp ? "new-password" : "current-password"}
                   />
                 </div>
-
-                {isSignUp && (
-                  <div className="space-y-4">
-                    <div>
-                      <label htmlFor="student-role" className="mb-1 block text-xs font-semibold text-foreground">
-                        Student type
-                      </label>
-                      <select
-                        id="student-role"
-                        value={role}
-                        onChange={(e) => {
-                          if (
-                            e.target.value === "ug_student" ||
-                            e.target.value === "intl_student"
-                          ) {
-                            setRole(e.target.value);
-                          }
-                        }}
-                        className="block w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm shadow-sm"
-                      >
-                        <option value="ug_student">Uganda Student</option>
-                        <option value="intl_student">International Student</option>
-                      </select>
-                    </div>
-                    {role === "intl_student" && (
-                      <div>
-                        <label htmlFor="country-code" className="mb-1 block text-xs font-semibold text-foreground">
-                          Country code
-                        </label>
-                        <input
-                          id="country-code"
-                          required
-                          maxLength={2}
-                          minLength={2}
-                          pattern="[A-Za-z]{2}"
-                          value={countryCode}
-                          onChange={(e) => setCountryCode(e.target.value)}
-                          className="block w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm uppercase shadow-sm"
-                          placeholder="e.g. KE"
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
 
                 {error && (
                   <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
@@ -409,68 +607,67 @@ export default function SignInForm({
                   </div>
                 )}
                 {message && (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
                     {message}
                   </div>
                 )}
 
                 <button
                   type="submit"
-                  disabled={loading}
-                  style={{ backgroundColor: primaryColor }}
-                  className="interactive-press w-full rounded-xl py-3 text-sm font-bold text-white shadow-lg hover:opacity-95 disabled:opacity-60"
+                  disabled={loading || passkeyBusy}
+                  className="interactive-press w-full rounded-xl bg-emerald py-3 text-sm font-bold text-[#0F2A4A] shadow-lg shadow-emerald/20 hover:bg-emerald/90 disabled:opacity-60"
                 >
-                  {loading ? "Loading…" : isSignUp ? "Create Account" : "Log in"}
+                  {loading ? "Processing…" : isSignUp ? "Create Account & Verify Email" : "Log in"}
                 </button>
               </form>
 
-              {(!isSignUp || role === "ug_student") && (
-                <div className="mt-6">
+              {!isSignUp && (
+                <div className="mt-5">
                   <div className="relative mb-4 flex items-center gap-3">
                     <hr className="flex-1 border-border" />
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {isSignUp ? "Or create an account with" : "Or continue with"}
+                      Or continue with
                     </span>
                     <hr className="flex-1 border-border" />
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleGoogle}
-                    disabled={loading}
-                    className="interactive-press flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-background py-3 text-sm font-semibold text-foreground hover:bg-muted/50 disabled:opacity-60"
-                  >
-                    <svg
-                      className="h-5 w-5"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                      aria-hidden="true"
+                  <div className={`grid gap-2.5 ${isWebAuthnSupported() ? "grid-cols-2" : "grid-cols-1"}`}>
+                    <button
+                      type="button"
+                      onClick={handleGoogle}
+                      disabled={loading || passkeyBusy}
+                      className="interactive-press flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-background py-2.5 text-sm font-semibold text-foreground hover:bg-muted/50 disabled:opacity-60"
                     >
-                      <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                      <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s0-1.29-.27-1.83l2.53-1.52c.39.53 1.05.92 1.82 1.06v3.38H2.18c1.37-1.75 2.16-4.06 2.16-6.61 0-2.55-.79-4.88-2.16-6.61h3.65c.22.65.35 1.36.35 2.09s-.13 1.43-.35 2.09z" />
-                      <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.3 1 3.08 4.08 1.43 7.75l3.57 2.77c.87-2.6 3.3-4.52 6.16-4.52z" />
-                    </svg>
-                    {isSignUp ? "Continue with Google" : "Google"}
-                  </button>
+                      Google
+                    </button>
+                    {isWebAuthnSupported() && (
+                      <button
+                        type="button"
+                        onClick={() => void handlePasskeySignIn()}
+                        disabled={loading || passkeyBusy}
+                        className="interactive-press flex w-full items-center justify-center gap-2 rounded-xl border border-emerald/35 bg-emerald/10 py-2.5 text-sm font-semibold text-emerald hover:bg-emerald/15 disabled:opacity-60"
+                      >
+                        {passkeyBusy ? "Checking…" : "Passkey"}
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
-
-              <p className="mt-6 text-center text-sm text-muted-foreground">
-                {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}
-                <Link
-                  href={isSignUp ? "/auth/sign-in" : "/auth/sign-up"}
-                  className="font-semibold text-emerald hover:underline"
-                >
-                  {isSignUp ? "Sign in" : "Sign up"}
-                </Link>
-              </p>
             </div>
-          ) : (
+          )}
+
+          {view === "otp" && (
             <div className="page-transition text-center">
               {otpPhase === "verified" ? (
                 <VerifiedBadge
                   primaryColor={primaryColor}
-                  onBackToLogin={() => setView("login")}
+                  onBackToLogin={() => {
+                    if (isSignUp && isWebAuthnSupported()) {
+                      setView("passkey_setup");
+                    } else {
+                      setView("auth");
+                      switchMode(false);
+                    }
+                  }}
                 />
               ) : (
                 <>
@@ -484,8 +681,13 @@ export default function SignInForm({
                   <p className="mt-1.5 text-sm text-muted-foreground">
                     {otpPhase === "error"
                       ? "That code isn't right."
-                      : `Enter the ${codeLength}-digit code sent to ${email || "your email"}. (Try 090810)`}
+                      : `Enter the ${codeLength}-digit verification code sent to ${email}.`}
                   </p>
+                  {devCodeHint && otpPhase === "entry" && (
+                    <p className="mt-2 rounded-lg border border-emerald/30 bg-emerald/10 px-3 py-1.5 text-xs font-semibold text-emerald">
+                      Dev Sandbox Code: <span className="font-mono">{devCodeHint}</span>
+                    </p>
+                  )}
 
                   {otpPhase === "checking" ? (
                     <MorphingPinwheelLoader
@@ -519,9 +721,8 @@ export default function SignInForm({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => setResendSeconds(30)}
-                        style={{ color: primaryColor }}
-                        className="font-semibold hover:underline"
+                        onClick={() => void triggerOtpSend(email.trim().toLowerCase(), fullName || "Student")}
+                        className="font-semibold text-emerald hover:underline"
                       >
                         Resend code
                       </button>
@@ -529,6 +730,44 @@ export default function SignInForm({
                   </div>
                 </>
               )}
+            </div>
+          )}
+
+          {view === "passkey_setup" && (
+            <div className="page-transition space-y-4 text-center">
+              <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald/15 text-2xl text-emerald">
+                🔑
+              </div>
+              <h2 className="text-xl font-bold text-foreground">
+                Set up a Passkey?
+              </h2>
+              <p className="text-sm leading-6 text-muted-foreground">
+                Sign in faster with your fingerprint, face, or device PIN. You can
+                skip for now — we&apos;ll remind you once a day.
+              </p>
+              {error && (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                  {error}
+                </div>
+              )}
+              <div className="flex flex-col gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={passkeyBusy}
+                  onClick={() => void handleSetupPasskey()}
+                  className="interactive-press w-full rounded-xl bg-emerald py-3 text-sm font-bold text-[#0F2A4A] shadow-lg shadow-emerald/20 hover:bg-emerald/90 disabled:opacity-60"
+                >
+                  {passkeyBusy ? "Setting up…" : "Create Passkey"}
+                </button>
+                <button
+                  type="button"
+                  disabled={passkeyBusy}
+                  onClick={handleSkipPasskey}
+                  className="interactive-press w-full rounded-xl border border-border bg-background py-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  Skip for now
+                </button>
+              </div>
             </div>
           )}
         </div>

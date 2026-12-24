@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enrichNationality } from "@/lib/country-phone-rules";
 import { requireAdmin } from "@/lib/require-role";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export async function GET() {
       rules,
       universities,
       courses,
+      nationalities,
     ] = await Promise.all([
       auth.supabase
         .from("opportunities")
@@ -60,9 +62,13 @@ export async function GET() {
         .select("id, name, code, award_level, duration_years, tuition_ugx, cutoff_govt, university_id")
         .order("name")
         .limit(100),
+      auth.supabase
+        .from("nationalities")
+        .select("*")
+        .order("name"),
     ]);
 
-    for (const r of [pendingOpps, allOpps, flagged, rules, universities, courses]) {
+    for (const r of [pendingOpps, allOpps, flagged, rules, universities, courses, nationalities]) {
       if (r.error) throw r.error;
     }
 
@@ -74,6 +80,7 @@ export async function GET() {
       weighting_rules: rules.data ?? [],
       universities: universities.data ?? [],
       courses: courses.data ?? [],
+      nationalities: (nationalities.data ?? []).map((row) => enrichNationality(row)),
     });
   } catch (error) {
     console.error("Admin workspace fetch error:", error);

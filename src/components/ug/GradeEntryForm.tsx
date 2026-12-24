@@ -95,7 +95,11 @@ export default function GradeEntryForm() {
           });
           setLockState(result.grade.lock_state);
         } else {
-          setForm((current) => ({ ...current, gender: result.gender ?? "" }));
+          setForm((current) => ({
+            ...current,
+            curriculum_type: result.education_type === "new" ? "new" : "old",
+            gender: result.gender ?? "",
+          }));
         }
       })
       .catch((loadError: unknown) => {
