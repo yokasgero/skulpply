@@ -1,74 +1,103 @@
-/**
- * POST /api/auth/passkey/register/verify
- *
- * Verifies a WebAuthn registration response from the client.
- * In production, validate the attestation signature against the stored
- * challenge and save the credential public key to the user's profile.
- */
-
 import { NextResponse } from "next/server";
-
-function base64urlDecode(input: string): Uint8Array {
-  const base64 = input.replace(/-/g, "+").replace(/_/g, "/");
-  const pad = base64.length % 4 === 0 ? "" : "=".repeat(4 - (base64.length % 4));
-  const binary = atob(base64 + pad);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 export async function POST(req: Request) {
   try {
-    const {
-      id,
-      rawId,
-      response,
-      type,
-      clientExtensionResults,
-    } = await req.json();
+    const body = (await req.json().catch(() => null)) as {
+      id?: string;
+      rawId?: string;
+      userId?: string;
+      response?: {
+        clientDataJSON?: string;
+        attestationObject?: string;
+      };
+    } | null;
 
-    if (!response || !response.attestationObject) {
+    if (!body?.id || !body?.response?.attestationObject || !body?.response?.clientDataJSON) {
       return NextResponse.json(
         { ok: false, error: "Missing attestation response" },
         { status: 400 },
       );
     }
 
-    // Retrieve and validate the stored challenge
-    const challenges: Map<string, { challenge: string; userId: string; expiresAt: number }> =
-      (globalThis as any).WEB_AUTHN_CHALLENGES ?? new Map();
+    const clientDataText = atob(
+      body.response.clientDataJSON.replace(/-/g, "+").replace(/_/g, "/"),
+    );
+    const clientData = JSON.parse(clientDataText) as { challenge?: string };
+    const challenge = clientData.challenge;
 
-    // In a real flow we'd match by credential ID / user handle. Here we find
-    // any non-expired challenge for demo purposes.
-    let found = false;
-    for (const [key, val] of challenges.entries()) {
-      if (Date.now() < val.expiresAt) {
-        found = true;
-        challenges.delete(key);
-        break;
-      }
-    }
-
-    if (!found) {
+    if (!challenge) {
       return NextResponse.json(
-        { ok: false, error: "Challenge not found or expired" },
+        { ok: false, error: "Missing WebAuthn challenge" },
         { status: 400 },
       );
     }
 
-    // In production: verify the attestation signature here using the
-    // authenticator data + client data JSON, then store:
-    //   - credential ID
-    //   - public key (COSE format)
-    //   - sign count
-    //   - user handle
+    const admin = createSupabaseAdminClient();
+    let userId: string | null = body.userId ?? null;
+
+    const { data: row, error: lookupErr } = await admin
+      .from("webauthn_challenges")
+      .select("id, user_id, expires_at")
+      .eq("challenge", challenge)
+      .eq("flow", "register")
+      .maybeSingle();
+
+    if (!lookupErr && row) {
+      if (new Date(row.expires_at).getTime() < Date.now()) {
+        return NextResponse.json(
+          { ok: false, error: "Challenge expired" },
+          { status: 400 },
+        );
+      }
+      userId = row.user_id ?? userId;
+      await admin.from("webauthn_challenges").delete().eq("id", row.id);
+    } else {
+      const g = globalThis as unknown as {
+        WEB_AUTHN_CHALLENGES?: Map<string, { challenge: string; userId: string; expiresAt: number }>;
+      };
+      const mem = g.WEB_AUTHN_CHALLENGES?.get(`reg:${challenge}`);
+      if (!mem || Date.now() >= mem.expiresAt) {
+        return NextResponse.json(
+          { ok: false, error: "Challenge not found or expired" },
+          { status: 400 },
+        );
+      }
+      userId = mem.userId;
+      g.WEB_AUTHN_CHALLENGES?.delete(`reg:${challenge}`);
+    }
+
+    if (!userId) {
+      const supabase = await createServerSupabaseClient();
+      const { data: authData } = await supabase.auth.getUser();
+      userId = authData.user?.id ?? null;
+    }
+
+    if (!userId) {
+      return NextResponse.json(
+        { ok: false, error: "Could not associate passkey with a user." },
+        { status: 400 },
+      );
+    }
+
+    const { error: saveErr } = await admin.from("user_passkeys").upsert(
+      {
+        user_id: userId,
+        credential_id: body.id,
+        public_key: body.response.attestationObject,
+        sign_count: 0,
+      },
+      { onConflict: "credential_id" },
+    );
+
+    if (saveErr) throw saveErr;
+
     return NextResponse.json({ ok: true, registered: true });
   } catch (err) {
-    console.error("Passkey verify error:", err);
+    console.error("Passkey register verify error:", err);
     return NextResponse.json(
-      { ok: false, error: "Verification failed" },
+      { ok: false, error: "Passkey verification failed" },
       { status: 500 },
     );
   }

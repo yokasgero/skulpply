@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTheme, type ThemePreference } from "@/components/ThemeProvider";
+import PasskeyManager from "@/components/auth/PasskeyManager";
 
 const THEME_OPTIONS: Array<{ value: ThemePreference; label: string; detail: string }> = [
   { value: "system", label: "System", detail: "Follow your device preference" },
@@ -10,7 +11,11 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; label: string; detail: stri
 ];
 
 interface ProfileSettingsData {
+  id: string;
   email: string;
+  full_name: string | null;
+  phone: string | null;
+  education_type: "old" | "new" | null;
   role: string;
   country_code: string | null;
   gender: "male" | "female" | null;
@@ -106,13 +111,29 @@ export default function ProfileSettings() {
         <h3 className="mb-4 text-sm font-bold text-deep-navy">Account</h3>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
+            <dt className="text-muted-foreground">Full name</dt>
+            <dd className="font-medium text-foreground">{profile.full_name || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Phone number</dt>
+            <dd className="font-medium tabular-nums text-foreground">{profile.phone || "—"}</dd>
+          </div>
+          <div>
             <dt className="text-muted-foreground">Email</dt>
             <dd className="font-medium text-foreground">{profile.email}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Email verification</dt>
             <dd className="font-medium text-foreground">
-              {profile.email_verified ? "Verified" : "Not verified"}
+              {profile.email_verified ? "Verified ✓" : "Not verified"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Education type</dt>
+            <dd className="font-medium text-foreground">
+              {profile.education_type === "new"
+                ? "New Curriculum (A–E)"
+                : "Old Curriculum (D1–F9)"}
             </dd>
           </div>
           <div>
@@ -205,6 +226,14 @@ export default function ProfileSettings() {
         </div>
         {saving && <p role="status" className="mt-3 text-xs text-muted-foreground">Saving…</p>}
       </section>
+
+      <PasskeyManager
+        userId={profile.id}
+        userName={profile.full_name || profile.email.split("@")[0] || "Student"}
+        userEmail={profile.email}
+        onRegistered={() => setMessage("Passkey registered on this device.")}
+        onAuthenticated={() => setMessage("Passkey verified.")}
+      />
     </div>
   );
 }

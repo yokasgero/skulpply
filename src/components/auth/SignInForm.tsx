@@ -301,9 +301,9 @@ export default function SignInForm({
     setPasskeyBusy(true);
     setError("");
     try {
-      await authenticateWithPasskey();
+      const result = await authenticateWithPasskey();
       setMessage("Passkey verified! Redirecting to your portal…");
-      router.replace("/ug/grade-entry");
+      router.replace(result.redirectTo ?? "/ug/grade-entry");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey sign-in failed.");
     } finally {
@@ -315,14 +315,16 @@ export default function SignInForm({
     setPasskeyBusy(true);
     setError("");
     try {
-      await registerPasskeyForUser({
-        userId: createdUserId || email.trim().toLowerCase(),
-        userName: fullName.trim() || "Skulpply Student",
-        userEmail: email.trim().toLowerCase(),
-      });
-      setMessage("Passkey saved! Sign in anytime with biometrics or your device PIN.");
-      setView("auth");
-      switchMode(false);
+      // Establish Supabase session if coming straight from Sign-Up OTP verification
+      if (email && password) {
+        await signInWithEmail({
+          email: email.trim().toLowerCase(),
+          password,
+        });
+      }
+      await registerPasskeyForUser();
+      setMessage("Passkey saved! Redirecting to your portal…");
+      router.replace(nationality === "UG" ? "/ug/grade-entry" : "/global");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not set up Passkey.");
     } finally {

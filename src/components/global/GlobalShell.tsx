@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import SkulpplyLogo from "@/components/SkulpplyLogo";
 
 const TABS = [
   { label: "Master's Match", path: "/global" },
@@ -18,16 +19,15 @@ export default function GlobalLayout({ children }: { children: React.ReactNode }
     : pathname === "/global/verified-basket"
       ? "Country-eligible listings"
       : pathname === "/global/subscription"
-        ? "Checkout unavailable"
+        ? "DGateway · Stripe rail"
         : "Saved for your account";
 
   return (
     <div className="mt-14 min-h-[calc(100svh-3.5rem)] bg-background text-foreground md:flex">
       <aside className="hidden w-64 shrink-0 border-r border-white/10 bg-[#0f2a4a] text-white md:flex md:flex-col">
           <div className="border-b border-white/10 px-5 py-5">
-          <div className="mb-5 flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl border border-emerald-300/30 bg-emerald-300/10 text-sm font-black text-emerald-200">S</span>
-            <span className="text-sm font-extrabold tracking-tight text-white">Skulpply</span>
+          <div className="mb-5">
+            <SkulpplyLogo variant="dark" size={32} subtitle="International Portal" />
           </div>
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald">
             International

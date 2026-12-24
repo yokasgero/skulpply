@@ -31,7 +31,7 @@ async function getAuthenticatedProfile() {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("id, email, role, country_code, gender, email_verified, bachelors_field, theme_pref")
+    .select("id, email, full_name, phone, education_type, role, country_code, gender, email_verified, bachelors_field, theme_pref")
     .eq("id", user.id)
     .single();
 
@@ -142,7 +142,7 @@ export async function PATCH(request: Request) {
       .from("profiles")
       .update(updates)
       .eq("id", result.user.id)
-      .select("id, email, role, country_code, gender, email_verified, bachelors_field, theme_pref")
+      .select("id, email, full_name, phone, education_type, role, country_code, gender, email_verified, bachelors_field, theme_pref")
       .single();
 
     if (error) throw error;

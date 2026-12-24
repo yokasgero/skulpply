@@ -252,15 +252,15 @@ export default function ProfileMenu() {
           </nav>
         )}
 
-        {process.env.NODE_ENV === "development" && !isAuthRoute && !isLandingRoute && (
+        {(role === "admin" || (process.env.NODE_ENV === "development" && !isAuthRoute && !isLandingRoute)) && (
           <nav
-            aria-label="Dev Profile Switcher"
+            aria-label={role === "admin" ? "Admin Profile Preview Switcher" : "Dev Profile Switcher"}
             className="hidden items-center gap-1 rounded-full border border-border bg-background p-0.5 md:inline-flex"
           >
             {[
-              { label: "Uganda", href: "/ug/grade-entry", active: pathname.startsWith("/ug") },
-              { label: "International", href: "/global", active: pathname.startsWith("/global") },
               { label: "Admin", href: "/admin", active: pathname.startsWith("/admin") },
+              { label: "Uganda Student", href: "/ug/grade-entry", active: pathname.startsWith("/ug") },
+              { label: "International", href: "/global", active: pathname.startsWith("/global") },
             ].map((item) => (
               <Link
                 key={item.href}

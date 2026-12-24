@@ -59,7 +59,12 @@ export async function requireRole(requiredRole: Role) {
     error: authError,
   } = await supabase.auth.getUser();
 
-  if (authError) throw authError;
+  if (authError) {
+    if (authError.name === "AuthSessionMissingError" || authError.status === 400) {
+      redirect("/auth/sign-in");
+    }
+    throw authError;
+  }
   if (!user) redirect("/auth/sign-in");
 
   const { data: profile, error: profileError } = await supabase
@@ -71,7 +76,8 @@ export async function requireRole(requiredRole: Role) {
   if (profileError) throw profileError;
   if (!profile) throw new Error("Authenticated user has no Skulpply profile.");
   if (!profile.email_verified) redirect("/auth/sign-in?verify=1");
-  if (profile.role !== requiredRole) {
+  // Admins can preview any student workspace (/ug/* and /global/*)
+  if (profile.role !== requiredRole && profile.role !== "admin") {
     if (isRole(profile.role)) {
       redirect(DASHBOARD_BY_ROLE[profile.role]);
     }

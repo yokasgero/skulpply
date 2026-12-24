@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import SkulpplyLogo from "@/components/SkulpplyLogo";
 
 const TABS = [
   { label: "Course Matches", path: "/ug/course-matches", icon: "⌕" },
@@ -20,9 +21,8 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
     <div className="mt-14 min-h-[calc(100svh-3.5rem)] bg-background text-foreground md:flex">
         <aside className="hidden w-64 shrink-0 border-r border-border bg-card md:flex md:flex-col">
           <div className="border-b border-border px-5 py-5">
-            <div className="mb-5 flex items-center gap-2.5">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-deep-navy text-sm font-black text-white shadow-lg shadow-deep-navy/15">S</span>
-              <span className="text-sm font-extrabold tracking-tight text-deep-navy">Skulpply</span>
+            <div className="mb-5">
+              <SkulpplyLogo variant="auto" size={32} subtitle="Uganda Portal" />
             </div>
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald">
               Uganda Student

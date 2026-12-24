@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import SkulpplyLogo from "@/components/SkulpplyLogo";
 
 const SECTIONS = [
   { label: "Overview", id: "overview" },
@@ -21,9 +22,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="mt-14 min-h-[calc(100svh-3.5rem)] bg-background text-foreground md:flex">
       <aside className="hidden w-64 shrink-0 border-r border-white/10 bg-deep-navy text-white md:flex md:flex-col">
         <div className="border-b border-white/10 px-5 py-5">
-          <div className="mb-5 flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl border border-white/15 bg-white/10 text-sm font-black text-emerald-300">S</span>
-            <span className="text-sm font-extrabold tracking-tight text-white">Skulpply</span>
+          <div className="mb-5">
+            <SkulpplyLogo variant="dark" size={32} subtitle="Admin Portal" />
           </div>
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-300">Admin Portal</p>
           <h1 className="mt-1 text-lg font-bold">Verification</h1>

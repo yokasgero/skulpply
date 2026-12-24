@@ -1,12 +1,5 @@
-/**
- * GET /api/auth/passkey/register/options
- *
- * Generates WebAuthn registration options for a user.
- * Returns a challenge, relying party info, and user info.
- * The client uses navigator.credentials.create() with these options.
- */
-
 import { NextResponse } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +15,7 @@ function base64urlEncode(buffer: ArrayBuffer): string {
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const userId = searchParams.get("userId");
+    const userId = searchParams.get("userId")?.trim();
     const userName = searchParams.get("userName") ?? "skulpply-user";
     const userEmail = searchParams.get("userEmail") ?? "";
 
@@ -33,55 +26,72 @@ export async function GET(req: Request) {
       );
     }
 
-    // Generate a random challenge (32 bytes)
-    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const admin = createSupabaseAdminClient();
+    let resolvedUserId = userId;
+    if (!/^[0-9a-f-]{36}$/i.test(userId) && userEmail) {
+      const { data: profile } = await admin
+        .from("profiles")
+        .select("id")
+        .eq("email", userEmail.toLowerCase())
+        .maybeSingle();
+      if (profile?.id) resolvedUserId = profile.id;
+    }
 
-    // Store challenge in a short-lived cache for verification.
-    // In production, store in Redis/Supabase with TTL (e.g., 5 minutes).
-    const challengeKey = `webauthn_reg_challenge:${userId}`;
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
     const challengeB64 = base64urlEncode(challenge.buffer);
-    // Note: We keep it in memory via a Map for demo; production uses KV/Redis.
-    (globalThis as any).WEB_AUTHN_CHALLENGES =
-      (globalThis as any).WEB_AUTHN_CHALLENGES ?? new Map();
-    (globalThis as any).WEB_AUTHN_CHALLENGES.set(challengeKey, {
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+
+    // Store in Supabase (with memory fallback if migration not yet applied)
+    const { error: dbErr } = await admin.from("webauthn_challenges").insert({
       challenge: challengeB64,
-      userId,
-      expiresAt: Date.now() + 5 * 60 * 1000,
+      user_id: /^[0-9a-f-]{36}$/i.test(resolvedUserId) ? resolvedUserId : null,
+      flow: "register",
+      expires_at: expiresAt,
     });
 
-    const options = {
-      status: "ok",
-      errorMessage: "",
+    if (dbErr) {
+      const g = globalThis as unknown as {
+        WEB_AUTHN_CHALLENGES?: Map<string, { challenge: string; userId: string; expiresAt: number }>;
+      };
+      g.WEB_AUTHN_CHALLENGES = g.WEB_AUTHN_CHALLENGES ?? new Map();
+      g.WEB_AUTHN_CHALLENGES.set(`reg:${challengeB64}`, {
+        challenge: challengeB64,
+        userId: resolvedUserId,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      });
+    }
+
+    const reqUrl = new URL(req.url);
+    const rpId = reqUrl.hostname;
+
+    return NextResponse.json({
+      ok: true,
       challenge: challengeB64,
       rp: {
         name: "Skulpply",
-        id: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").hostname,
+        id: rpId,
       },
       user: {
-        id: base64urlEncode(
-          new TextEncoder().encode(userId).buffer,
-        ),
-        name: userName,
-        displayName: userEmail || userName,
+        id: base64urlEncode(new TextEncoder().encode(resolvedUserId).buffer),
+        name: userEmail || userName,
+        displayName: userName || userEmail,
       },
       pubKeyCredParams: [
-        { type: "public-key", alg: -7 }, // ES256
-        { type: "public-key", alg: -257 }, // RS256
+        { type: "public-key", alg: -7 },
+        { type: "public-key", alg: -257 },
       ],
       authenticatorSelection: {
-        authenticatorAttachment: "platform",
         userVerification: "preferred",
+        residentKey: "preferred",
         requireResidentKey: false,
       },
       timeout: 60000,
       attestation: "none",
-    } as const;
-
-    return NextResponse.json(options);
+    });
   } catch (err) {
-    console.error("Passkey options error:", err);
+    console.error("Passkey register options error:", err);
     return NextResponse.json(
-      { ok: false, error: "Failed to generate options" },
+      { ok: false, error: "Failed to generate passkey options" },
       { status: 500 },
     );
   }

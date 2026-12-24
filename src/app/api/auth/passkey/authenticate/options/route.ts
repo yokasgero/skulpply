@@ -1,11 +1,5 @@
-/**
- * GET /api/auth/passkey/authenticate/options
- *
- * Generates WebAuthn authentication (assertion) options.
- * Returns a challenge and allowed credential IDs for the user.
- */
-
 import { NextResponse } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -21,39 +15,70 @@ function base64urlEncode(buffer: ArrayBuffer): string {
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const userId = searchParams.get("userId");
+    const email = searchParams.get("email")?.trim().toLowerCase();
+    const userIdParam = searchParams.get("userId")?.trim();
 
-    if (!userId) {
-      return NextResponse.json(
-        { ok: false, error: "userId is required" },
-        { status: 400 },
-      );
+    const admin = createSupabaseAdminClient();
+    let userId: string | null = userIdParam ?? null;
+
+    if (!userId && email) {
+      const { data: profile } = await admin
+        .from("profiles")
+        .select("id")
+        .eq("email", email)
+        .maybeSingle();
+      userId = profile?.id ?? null;
+    }
+
+    let allowCredentials: Array<{ id: string; type: "public-key" }> = [];
+    if (userId) {
+      const { data: keys } = await admin
+        .from("user_passkeys")
+        .select("credential_id")
+        .eq("user_id", userId);
+      allowCredentials = (keys ?? []).map((k) => ({
+        id: k.credential_id,
+        type: "public-key" as const,
+      }));
     }
 
     const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const challengeKey = `webauthn_auth_challenge:${userId}`;
     const challengeB64 = base64urlEncode(challenge.buffer);
-    (globalThis as any).WEB_AUTHN_CHALLENGES =
-      (globalThis as any).WEB_AUTHN_CHALLENGES ?? new Map();
-    (globalThis as any).WEB_AUTHN_CHALLENGES.set(challengeKey, {
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+
+    const { error: dbErr } = await admin.from("webauthn_challenges").insert({
       challenge: challengeB64,
-      userId,
-      expiresAt: Date.now() + 5 * 60 * 1000,
+      user_id: userId,
+      flow: "authenticate",
+      expires_at: expiresAt,
     });
 
-    const options = {
-      status: "ok",
+    if (dbErr) {
+      const g = globalThis as unknown as {
+        WEB_AUTHN_CHALLENGES?: Map<string, { challenge: string; userId: string | null; expiresAt: number }>;
+      };
+      g.WEB_AUTHN_CHALLENGES = g.WEB_AUTHN_CHALLENGES ?? new Map();
+      g.WEB_AUTHN_CHALLENGES.set(`auth:${challengeB64}`, {
+        challenge: challengeB64,
+        userId,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      });
+    }
+
+    const reqUrl = new URL(req.url);
+
+    return NextResponse.json({
+      ok: true,
       challenge: challengeB64,
-      allowCredentials: [], // populated from stored credentials in production
+      rpId: reqUrl.hostname,
+      allowCredentials,
       userVerification: "preferred",
       timeout: 60000,
-    } as const;
-
-    return NextResponse.json(options);
+    });
   } catch (err) {
     console.error("Passkey auth options error:", err);
     return NextResponse.json(
-      { ok: false, error: "Failed to generate options" },
+      { ok: false, error: "Failed to generate passkey options" },
       { status: 500 },
     );
   }

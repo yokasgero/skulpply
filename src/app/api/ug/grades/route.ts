@@ -36,7 +36,10 @@ async function getStudentClient() {
     .single();
 
   if (profileError) throw profileError;
-  if (!profile || profile.role !== "ug_student") {
+  if (
+    !profile ||
+    (profile.role !== "ug_student" && profile.role !== "admin")
+  ) {
     return {
       response: NextResponse.json(
         { ok: false, error: "Uganda student account required" },
@@ -44,7 +47,7 @@ async function getStudentClient() {
       ),
     };
   }
-  if (!profile.email_verified) {
+  if (!profile.email_verified && profile.role !== "admin") {
     return {
       response: NextResponse.json(
         { ok: false, error: "Verify your email before saving grades" },

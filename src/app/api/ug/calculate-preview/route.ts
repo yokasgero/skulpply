@@ -39,7 +39,11 @@ export async function POST(request: Request) {
       .eq("id", user.id)
       .single();
 
-    if (profileError || !profile || profile.role !== "ug_student") {
+    if (
+      profileError ||
+      !profile ||
+      (profile.role !== "ug_student" && profile.role !== "admin")
+    ) {
       return NextResponse.json(
         { ok: false, error: "Uganda student account required" },
         { status: 403 },

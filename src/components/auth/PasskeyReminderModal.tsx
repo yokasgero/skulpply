@@ -50,11 +50,7 @@ export default function PasskeyReminderModal({
     setBusy(true);
     setError("");
     try {
-      await registerPasskeyForUser({
-        userId,
-        userName: userEmail.split("@")[0] || "Student",
-        userEmail,
-      });
+      await registerPasskeyForUser();
       setOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey setup failed.");
