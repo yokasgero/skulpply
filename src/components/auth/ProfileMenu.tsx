@@ -252,7 +252,7 @@ export default function ProfileMenu() {
               { label: "Matches", href: "/ug/course-matches" },
               { label: "Scholarships", href: "/ug/verified-basket" },
               { label: "Universities", href: "/ug/grade-entry" },
-              { label: "Pricing", href: "/#pricing" },
+              { label: "How It Works", href: "/#how-it-works" },
               { label: "Resources", href: "/global" },
             ].map((item) => (
               <Link
@@ -276,16 +276,16 @@ export default function ProfileMenu() {
             }`}
           >
             {[
-              { label: "Uganda Student", href: "/ug/grade-entry", active: pathname.startsWith("/ug") },
+              { label: "Uganda", href: "/ug/grade-entry", active: pathname.startsWith("/ug") },
               { label: "International", href: "/global", active: pathname.startsWith("/global") },
               { label: "Admin", href: "/admin", active: pathname.startsWith("/admin") },
             ].map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                className={`whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                   item.active
-                    ? "bg-emerald text-[#0F2A4A]"
+                    ? "bg-emerald text-[#071324]"
                     : isLandingRoute && !user
                       ? "text-slate-300 hover:text-white"
                       : "text-muted-foreground hover:text-foreground"

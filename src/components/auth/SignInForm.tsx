@@ -243,25 +243,12 @@ export default function SignInForm({
           }}
         >
           <div className="relative z-10 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div
-                style={{
-                  transform:
-                    view === "otp"
-                      ? "translate(145px, 24px) scale(1.15)"
-                      : "translate(0, 0) scale(1)",
-                  transition: "transform 520ms cubic-bezier(0.22, 1.28, 0.36, 1)",
-                }}
-              >
-                <CustomLogo logo={logo} size={36} className="rounded-xl bg-[#0f2a4a]/70 p-1.5 shadow-md" />
-              </div>
-              <span
-                style={{
-                  opacity: view === "otp" ? 0 : 1,
-                  transition: "opacity 220ms ease",
-                }}
-                className="text-sm font-extrabold tracking-tight"
-              >
+            <div
+              className="flex items-center gap-2.5 transition-opacity duration-200"
+              style={{ opacity: view === "otp" ? 0 : 1 }}
+            >
+              <CustomLogo logo={logo} size={34} className="rounded-xl bg-[#0f2a4a]/75 p-1 shadow-md" />
+              <span className="text-sm font-extrabold tracking-tight">
                 Skulpply
               </span>
             </div>
@@ -276,18 +263,21 @@ export default function SignInForm({
             )}
           </div>
 
-          {/* Envelope graphic landing target on OTP screen */}
+          {/* Envelope graphic with logo cleanly centered on top (zero overlap) */}
           {view === "otp" && (
             <div
               style={{
-                animation: "status-enter 400ms cubic-bezier(0.22, 1.28, 0.36, 1) both",
+                animation: "status-enter 380ms cubic-bezier(0.22, 1.18, 0.36, 1) both",
               }}
-              className="mt-4 flex justify-center"
+              className="relative z-10 mt-1 flex justify-center"
             >
-              <div className="grid h-14 w-20 place-items-center rounded-2xl border border-white/25 bg-white/10 backdrop-blur-md">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-6 w-6 text-white/85">
-                  <path d="M4 6h16v12H4V6Zm0 0 8 6 8-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              <div className="relative flex h-16 w-24 items-center justify-center rounded-2xl border border-white/25 bg-white/12 shadow-xl backdrop-blur-md">
+                <svg aria-hidden="true" viewBox="0 0 96 64" fill="none" className="absolute inset-0 h-full w-full text-white/25">
+                  <path d="M4 6 L48 36 L92 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
+                <div className="relative z-10 rounded-xl bg-[#0f2a4a] p-1.5 shadow-lg ring-2 ring-white/25">
+                  <CustomLogo logo={logo} size={28} />
+                </div>
               </div>
             </div>
           )}

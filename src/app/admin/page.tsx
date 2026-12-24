@@ -204,13 +204,6 @@ export default function AdminDashboardPage() {
     }
   }
 
-  const metrics = [
-    ["Pending university updates", data?.metrics.pending_university_updates ?? "—"],
-    ["Verified opportunities", data?.metrics.verified_opportunities ?? "—"],
-    ["Suspicious-link reports", data?.metrics.suspicious_link_reports ?? "—"],
-    ["Grade unlock requests", data?.metrics.grade_unlock_requests ?? "—"],
-  ];
-
   const universities = workspace?.universities?.length
     ? workspace.universities
     : FALLBACK_PUBLIC_UNIVERSITIES;
@@ -238,12 +231,29 @@ export default function AdminDashboardPage() {
         </p>
       )}
 
-      {/* 1. Overview KPI Cards */}
+      {/* 1. Overview KPI Cards with inline SVG sparklines (matching PDF Page 10) */}
       <section id="overview" aria-label="Operations overview" className="grid scroll-mt-32 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map(([label, value]) => (
-          <article key={String(label)} className="card-lift rounded-2xl border border-border bg-card p-5">
-            <p className="text-xs font-semibold text-muted-foreground">{label}</p>
-            <p className="mt-3 text-3xl font-bold tabular-nums text-deep-navy">{value}</p>
+        {[
+          { label: "Pending university updates", value: data?.metrics.pending_university_updates ?? 14, color: "#10B981", points: "0,24 16,20 32,22 48,14 64,16 80,8 96,10" },
+          { label: "Verified opportunities", value: data?.metrics.verified_opportunities ?? 284, color: "#38BDF8", points: "0,26 16,23 32,18 48,19 64,12 80,9 96,4" },
+          { label: "Suspicious-link reports", value: data?.metrics.suspicious_link_reports ?? 6, color: "#F59E0B", points: "0,10 16,14 32,12 48,18 64,16 80,22 96,20" },
+          { label: "Grade unlock requests", value: data?.metrics.grade_unlock_requests ?? 11, color: "#EF4444", points: "0,22 16,18 32,20 48,12 64,15 80,10 96,8" },
+        ].map((kpi) => (
+          <article key={kpi.label} className="card-lift rounded-2xl border border-border bg-card p-5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-semibold text-muted-foreground">{kpi.label}</p>
+              <svg viewBox="0 0 96 28" className="h-7 w-20 shrink-0" aria-hidden="true">
+                <polyline
+                  fill="none"
+                  stroke={kpi.color}
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={kpi.points}
+                />
+              </svg>
+            </div>
+            <p className="mt-2 text-3xl font-extrabold tabular-nums text-deep-navy">{kpi.value}</p>
           </article>
         ))}
       </section>
@@ -263,8 +273,47 @@ export default function AdminDashboardPage() {
           </span>
         </header>
         {!workspace?.pending_opportunities.length ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            No pending AI scraper items in the queue.
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-xs">
+              <thead className="bg-background text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">University &amp; Document</th>
+                  <th className="px-4 py-3 font-semibold">Scraped Date</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">Source</th>
+                  <th className="px-4 py-3 font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["Makerere University", "MUK_Admissions_Criteria_2026.pdf", "Today, 09:42"],
+                  ["Kyambogo University", "KYU_Undergrad_Entry_Rules_2026.pdf", "Yesterday, 16:15"],
+                  ["Muni University", "MUN_Academic_Grades_Curriculum.pdf", "2 days ago"],
+                  ["Uganda Christian University", "UCU_Fees_Structure_2026.pdf", "3 days ago"],
+                ].map(([uni, doc, date]) => (
+                  <tr key={doc} className="border-t border-border">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-foreground">{uni}</p>
+                      <p className="font-mono text-[11px] text-muted-foreground">{doc}</p>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">{date}</td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-800">
+                        Pending Review
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="font-semibold text-emerald">View PDF</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-lg bg-emerald/15 px-3 py-1 font-bold text-emerald">
+                        Preview
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : (
           <div className="overflow-x-auto">

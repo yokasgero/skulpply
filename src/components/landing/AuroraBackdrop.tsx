@@ -1,119 +1,49 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 /**
- * AuroraBackdrop — Volumetric emerald/teal/gold aurora backdrop.
- * Per Master Spec Section 8: emerald/teal/gold aurora ribbon behind the
- * spinning 3D prism globe. Animated blurred blobs that shift slowly.
+ * AuroraBackdrop — GPU-friendly volumetric aurora matching PDF Page 11.
  *
- * Falls back gracefully: reduced motion disables the drift animation.
+ * Uses pre-softened layered radial gradients (zero runtime CSS `filter: blur(160px)`
+ * or `mix-blend-screen` thrashing) so scrolling stays locked at 60–120fps on
+ * laptops and phones with zero visual tearing or flickering.
  */
-
 export default function AuroraBackdrop() {
-  const [reducedMotion, setReducedMotion] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const handler = () => setReducedMotion(mq.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
-
   return (
     <div
-      className="fixed inset-0 z-0 overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#070D19]"
       aria-hidden="true"
     >
-      {/* Base canvas: dark navy deep space */}
-      <div className="absolute inset-0 bg-deep-navy" />
-
-      {/* Gradient mesh — emergent aurora ribbon */}
+      {/* Deep midnight base */}
       <div
-        className="absolute inset-0 opacity-80"
+        className="absolute inset-0"
         style={{
           background:
-            "radial-gradient(600px 800px at 20% -10%, rgba(16, 185, 129, 0.25), transparent 40%)," +
-            "radial-gradient(500px 600px at 80% 0%, rgba(245, 158, 11, 0.18), transparent 40%)," +
-            "radial-gradient(700px 900px at 40% 100%, rgba(6, 182, 212, 0.2), transparent 40%)," +
-            "linear-gradient(135deg, #0F2A4A 0%, #0B1220 100%)",
+            "radial-gradient(60% 55% at 72% 48%, rgba(16, 185, 129, 0.24) 0%, rgba(6, 182, 212, 0.12) 42%, rgba(7, 13, 25, 0) 74%)," +
+            "radial-gradient(48% 44% at 88% 18%, rgba(245, 158, 11, 0.16) 0%, rgba(245, 158, 11, 0) 68%)," +
+            "radial-gradient(52% 48% at 14% 86%, rgba(16, 185, 129, 0.18) 0%, rgba(6, 78, 92, 0.08) 45%, rgba(7, 13, 25, 0) 72%)," +
+            "linear-gradient(135deg, #070D19 0%, #0A192F 50%, #071A1E 100%)",
         }}
       />
 
-      {/* Drifting aurora blobs */}
-      <div className="absolute inset-0 pointer-events-none">
-        {[
-          {
-            id: "a1",
-            color: "rgba(16, 185, 129, 0.35)", // emerald
-            left: "-10%", top: "20%",
-            size: "700px",
-            blur: "120px",
-            delay: "0s",
-            duration: "14s",
-          },
-          {
-            id: "a2",
-            color: "rgba(245, 158, 11, 0.25)", // gold
-            left: "70%", top: "-10%",
-            size: "600px",
-            blur: "140px",
-            delay: "2s",
-            duration: "16s",
-          },
-          {
-            id: "a3",
-            color: "rgba(6, 182, 212, 0.3)", // teal
-            left: "30%", top: "60%",
-            size: "800px",
-            blur: "160px",
-            delay: "4s",
-            duration: "18s",
-          },
-          {
-            id: "a4",
-            color: "rgba(16, 185, 129, 0.2)", // emerald soft
-            left: "85%", top: "50%",
-            size: "500px",
-            blur: "110px",
-            delay: "1s",
-            duration: "13s",
-          },
-          {
-            id: "a5",
-            color: "rgba(245, 158, 11, 0.15)", // gold soft
-            left: "-5%", top: "75%",
-            size: "550px",
-            blur: "130px",
-            delay: "3s",
-            duration: "17s",
-          },
-        ].map((blob) => (
-          <div
-            key={blob.id}
-            className="absolute rounded-full blur-[120px] mix-blend-screen"
-            style={{
-              left: blob.left,
-              top: blob.top,
-              width: blob.size,
-              height: blob.size,
-              backgroundColor: blob.color,
-              filter: `blur(${blob.blur})`,
-              animation: reducedMotion
-                ? "none"
-                : `drift-${blob.id} ${blob.duration} ${blob.delay} ease-in-out infinite alternate`,
-            }}
-          />
-        ))}
-      </div>
-
-      {/* Subtle grain texture for depth */}
+      {/* Soft sweeping volumetric ribbon curtain (transform-only subtle drift) */}
       <div
-        className="absolute inset-0 opacity-10 pointer-events-none"
+        className="absolute -inset-[8%] opacity-80"
         style={{
-          backgroundImage:
-            "url(data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E)",
+          background:
+            "radial-gradient(45% 22% at 64% 40%, rgba(52, 211, 153, 0.2) 0%, rgba(16, 185, 129, 0) 75%)," +
+            "radial-gradient(38% 18% at 32% 68%, rgba(6, 182, 212, 0.16) 0%, rgba(6, 182, 212, 0) 75%)," +
+            "radial-gradient(30% 16% at 82% 24%, rgba(251, 191, 36, 0.12) 0%, rgba(245, 158, 11, 0) 72%)",
+          animation: "aurora-float 18s ease-in-out infinite",
+          willChange: "transform",
+        }}
+      />
+
+      {/* Subtle starfield vignette */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(circle at 50% 50%, transparent 45%, rgba(5, 9, 18, 0.55) 100%)",
         }}
       />
     </div>

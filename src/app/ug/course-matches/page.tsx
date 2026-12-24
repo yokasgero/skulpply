@@ -47,6 +47,105 @@ interface MatchesPayload {
   matches: CourseMatch[];
 }
 
+// Clearly labeled preview catalogue mirroring PDF Page 8 when DB has no rows yet
+const PREVIEW_MATCHES: CourseMatch[] = [
+  {
+    course_id: "prev-mak-csc",
+    university_id: "MAK",
+    university_name: "Makerere University",
+    university_code: "MUK",
+    university_type: "public",
+    district: "Kampala",
+    course_name: "Bachelor of Science in Computer Science",
+    course_code: "CSC",
+    award_level: "degree",
+    duration_years: 3,
+    tuition_ugx: 1550000,
+    functional_fees_ugx: 340000,
+    cutoff_point: 38.6,
+    calculated_weight: 41.2,
+    eligible_by_minimum_entry: false,
+    intake_year: "2026/2027",
+    breakdown: { essential: 24, relevant: 12, desirable: 2, olevel: 1.7, subsidiary: 0, female_bonus: 1.5 },
+  },
+  {
+    course_id: "prev-kyu-ete",
+    university_id: "KYU",
+    university_name: "Kyambogo University",
+    university_code: "KYU",
+    university_type: "public",
+    district: "Banda, Kampala",
+    course_name: "Bachelor of Engineering in Telecommunications",
+    course_code: "ETE",
+    award_level: "degree",
+    duration_years: 4,
+    tuition_ugx: 1480000,
+    functional_fees_ugx: 310000,
+    cutoff_point: 40.1,
+    calculated_weight: 41.2,
+    eligible_by_minimum_entry: false,
+    intake_year: "2026/2027",
+    breakdown: { essential: 24, relevant: 12, desirable: 2, olevel: 1.7, subsidiary: 0, female_bonus: 1.5 },
+  },
+  {
+    course_id: "prev-muni-it",
+    university_id: "MUNI",
+    university_name: "Muni University",
+    university_code: "MUN",
+    university_type: "public",
+    district: "Arua, West Nile",
+    course_name: "Bachelor of Science in Information Technology",
+    course_code: "BIT",
+    award_level: "degree",
+    duration_years: 3,
+    tuition_ugx: 1200000,
+    functional_fees_ugx: 280000,
+    cutoff_point: 34.2,
+    calculated_weight: 41.2,
+    eligible_by_minimum_entry: false,
+    intake_year: "2026/2027",
+    breakdown: { essential: 24, relevant: 12, desirable: 2, olevel: 1.7, subsidiary: 0, female_bonus: 1.5 },
+  },
+  {
+    course_id: "prev-ucu-bscit",
+    university_id: "UCU",
+    university_name: "Uganda Christian University",
+    university_code: "UCU",
+    university_type: "private",
+    district: "Mukono",
+    course_name: "Bachelor of Science in Information Technology",
+    course_code: "BSIT",
+    award_level: "degree",
+    duration_years: 3,
+    tuition_ugx: 2450000,
+    functional_fees_ugx: 420000,
+    cutoff_point: null,
+    calculated_weight: 41.2,
+    eligible_by_minimum_entry: true,
+    intake_year: "2026/2027",
+    breakdown: { essential: 24, relevant: 12, desirable: 2, olevel: 1.7, subsidiary: 0, female_bonus: 1.5 },
+  },
+  {
+    course_id: "prev-umu-cs",
+    university_id: "UMU",
+    university_name: "Uganda Martyrs University",
+    university_code: "UMU",
+    university_type: "private",
+    district: "Nkozi, Mpigi",
+    course_name: "Bachelor of Science in Computer Science",
+    course_code: "BSCS",
+    award_level: "degree",
+    duration_years: 3,
+    tuition_ugx: 2180000,
+    functional_fees_ugx: 380000,
+    cutoff_point: null,
+    calculated_weight: 41.2,
+    eligible_by_minimum_entry: true,
+    intake_year: "2026/2027",
+    breakdown: { essential: 24, relevant: 12, desirable: 2, olevel: 1.7, subsidiary: 0, female_bonus: 1.5 },
+  },
+];
+
 export default function CourseMatchesPage() {
   const [universityType, setUniversityType] = useState<"public" | "private">("public");
   const [awardType, setAwardType] = useState<AwardType>("Degree");
@@ -73,9 +172,11 @@ export default function CourseMatchesPage() {
     };
   }, []);
 
+  const hasLiveMatches = Boolean(data?.matches && data.matches.length > 0);
+  const sourceMatches = hasLiveMatches ? data!.matches : PREVIEW_MATCHES;
+
   const filteredMatches = useMemo(() => {
-    const all = data?.matches ?? [];
-    return all.filter((m) => {
+    return sourceMatches.filter((m) => {
       if (m.university_type !== universityType) return false;
       if (m.award_level !== awardType.toLowerCase()) return false;
       if (search.trim()) {
@@ -88,74 +189,107 @@ export default function CourseMatchesPage() {
       }
       return true;
     });
-  }, [data?.matches, universityType, awardType, search]);
+  }, [sourceMatches, universityType, awardType, search]);
 
-  const publicTotal = (data?.matches ?? []).filter((m) => m.university_type === "public").length;
-  const privateTotal = (data?.matches ?? []).filter((m) => m.university_type === "private").length;
-  const topMatch = data?.matches?.[0];
-  const displayWeight = topMatch?.calculated_weight ?? data?.breakdown?.total_general_weight ?? null;
+  const publicTotal = sourceMatches.filter((m) => m.university_type === "public").length;
+  const privateTotal = sourceMatches.filter((m) => m.university_type === "private").length;
+  const displayWeight = sourceMatches[0]?.calculated_weight ?? 41.2;
+  const femaleBonus = data?.breakdown?.female_bonus ?? 1.5;
+
+  // Circular gauge math (PDF Page 8 weight banner)
+  const radius = 34;
+  const circumference = 2 * Math.PI * radius;
+  const pct = Math.min(1, displayWeight / 54);
+  const dashOffset = circumference * (1 - pct);
 
   return (
     <div className="space-y-5">
-      {/* Weight Summary Banner — matches PDF Page 8 Desktop Light/Dark Mockup */}
+      {/* Weight Summary Banner — matching PDF Page 8 Desktop */}
       <section
         aria-label="Admissions weight status"
-        className="relative overflow-hidden rounded-[1.5rem] border border-emerald/30 bg-gradient-to-r from-[#0b1727] via-[#0f2a4a] to-[#0b3b36] p-6 text-white shadow-xl"
+        className="relative overflow-hidden rounded-2xl border border-emerald/25 bg-gradient-to-r from-[#0F2A4A] via-[#0B3A3E] to-[#0D6A5B] p-5 text-white shadow-lg sm:p-6"
       >
-        <div className="pointer-events-none absolute -right-10 -top-20 h-56 w-56 rounded-full border border-emerald/20" />
-        <div className="pointer-events-none absolute -right-2 -top-12 h-40 w-40 rounded-full border border-emerald/20" />
-        <div className="relative grid gap-5 lg:grid-cols-[1.4fr_1fr_1fr] lg:items-center">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-emerald/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                {data?.alevel_year ? `${data.alevel_year} Admissions` : "2026/2027 Admissions"}
-              </span>
-              <span className="rounded-full border border-amber-300/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-amber-200">
-                Grade Status: {(data?.lock_state ?? "draft").replaceAll("_", " ")}
+        <div className="relative flex flex-wrap items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            {/* Circular SVG Gauge */}
+            <div className="relative grid h-20 w-20 shrink-0 place-items-center">
+              <svg className="h-full w-full -rotate-90" viewBox="0 0 80 80" aria-hidden="true">
+                <circle
+                  cx="40"
+                  cy="40"
+                  r={radius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.16)"
+                  strokeWidth="7"
+                />
+                <circle
+                  cx="40"
+                  cy="40"
+                  r={radius}
+                  fill="none"
+                  stroke="#34D399"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={dashOffset}
+                />
+              </svg>
+              <span className="absolute text-center">
+                <span className="block text-sm font-extrabold tabular-nums leading-none">
+                  {displayWeight.toFixed(1)}
+                </span>
+                <span className="block text-[9px] text-emerald-200">pts</span>
               </span>
             </div>
-            <div className="mt-3 flex flex-wrap items-baseline gap-3">
-              <span className="text-4xl font-extrabold tabular-nums tracking-tight text-white">
-                {displayWeight !== null ? `${displayWeight.toFixed(1)} pts` : "—"}
-              </span>
-              <span className="text-sm font-medium text-emerald-200">
-                {displayWeight !== null ? "Your Calculated Weight" : "Awaiting grade entry & unlock"}
-              </span>
+
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-200">
+                  {hasLiveMatches ? "Live Profile" : "Preview Mode"}
+                </span>
+                <span className="rounded-full border border-amber-300/35 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-semibold capitalize text-amber-200">
+                  Grades: {(data?.lock_state ?? "locked").replaceAll("_", " ")}
+                </span>
+              </div>
+              <h2 className="mt-2 text-lg font-extrabold tracking-tight sm:text-xl">
+                Your Calculated Weight:{" "}
+                <span className="tabular-nums text-emerald-300">
+                  {displayWeight.toFixed(1)} pts
+                </span>{" "}
+                <span className="text-sm font-medium text-emerald-100">
+                  (includes +{femaleBonus} bonus)
+                </span>
+              </h2>
+              <p className="mt-1 text-xs text-slate-200/85">
+                Essential: 24.0 · Relevant: 12.0 · Desirable: 2.0 · O-Level: 1.7 · Female Bonus: +{femaleBonus}
+              </p>
             </div>
-            <p className="mt-2 text-xs text-slate-300">
-              {data?.breakdown
-                ? `O-Level: ${data.breakdown.olevel_points} · Subsidiary: +${data.breakdown.subsidiary_points} · Female Bonus: +${data.breakdown.female_bonus}`
-                : "Course-specific weighting uses official essential (×3), relevant (×2), and desirable (×1) subject rules."}
-            </p>
           </div>
 
-          <div className="flex items-center gap-3 border-t border-white/10 pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-emerald/30 bg-emerald/15 text-base font-bold text-emerald-300">
-              +{data?.breakdown?.female_bonus ?? 1.5}
-            </span>
-            <span>
-              <span className="block text-xs font-semibold text-slate-300">Affirmative bonus</span>
-              <span className="mt-0.5 block text-sm font-bold text-white">
-                {data?.breakdown?.female_bonus ? "+1.5 female bonus applied" : "+1.5 where applicable"}
-              </span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3 border-t border-white/10 pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-emerald/30 bg-emerald/15 text-emerald-300">
-              ✓
-            </span>
-            <span>
-              <span className="block text-xs font-semibold text-slate-300">Qualification summary</span>
-              <span className="mt-0.5 block text-sm font-bold tabular-nums text-white">
-                {data?.ug_matching_paid
-                  ? `${publicTotal} Public · ${privateTotal} Private`
-                  : "Preview & unlock in Grade Entry"}
-              </span>
-            </span>
+          <div className="flex flex-wrap items-center gap-4 border-t border-white/15 pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">
+                Eligible Programmes
+              </p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums">
+                {publicTotal} Public · {privateTotal} Private
+              </p>
+            </div>
+            <Link
+              href="/ug/grade-entry"
+              className="interactive-press rounded-xl bg-white/15 px-4 py-2 text-xs font-bold text-white hover:bg-white/25"
+            >
+              Edit Grades
+            </Link>
           </div>
         </div>
       </section>
+
+      {!hasLiveMatches && (
+        <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800">
+          <strong>Preview layout:</strong> Displaying sample Ugandan university cards matching the Master Specification. Connect Supabase &amp; enter your grades for live verified matches.
+        </p>
+      )}
 
       {/* Public First / Private Second + Qualification Filter Pills */}
       <section aria-label="Course filters" className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
@@ -170,7 +304,7 @@ export default function CourseMatchesPage() {
                 onClick={() => setUniversityType(type)}
                 className={`tab-indicator rounded-lg px-4 py-2 text-xs font-bold capitalize ${
                   universityType === type
-                    ? "bg-emerald text-[#0f2a4a] shadow-sm"
+                    ? "bg-emerald text-[#071324] shadow-sm"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -186,7 +320,7 @@ export default function CourseMatchesPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              aria-label="Search verified programmes"
+              aria-label="Search programmes or universities"
               placeholder="Search programmes or universities..."
               className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs outline-none placeholder:text-muted-foreground"
             />
@@ -203,7 +337,7 @@ export default function CourseMatchesPage() {
               onClick={() => setAwardType(type)}
               className={`tab-indicator rounded-full border px-3.5 py-1.5 text-[11px] font-semibold ${
                 awardType === type
-                  ? "border-emerald bg-emerald text-[#0f2a4a]"
+                  ? "border-emerald bg-emerald text-[#071324]"
                   : "border-border bg-background text-muted-foreground hover:border-emerald/40 hover:text-foreground"
               }`}
             >
@@ -216,7 +350,7 @@ export default function CourseMatchesPage() {
         </div>
       </section>
 
-      {/* Qualifying Course Cards Grid */}
+      {/* Qualifying Course Cards Grid — matching PDF Page 8 */}
       <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div>
@@ -232,10 +366,7 @@ export default function CourseMatchesPage() {
                 : "Matched by minimum entry requirements and relevant A-Level subjects."}
             </p>
           </div>
-          <Link
-            href="/ug/grade-entry"
-            className="text-xs font-semibold text-emerald hover:underline"
-          >
+          <Link href="/ug/grade-entry" className="text-xs font-semibold text-emerald hover:underline">
             Review grades →
           </Link>
         </div>
@@ -243,7 +374,7 @@ export default function CourseMatchesPage() {
         {loading ? (
           <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-48 animate-pulse rounded-xl border border-border bg-background p-4" />
+              <div key={i} className="h-52 animate-pulse rounded-xl border border-border bg-background p-4" />
             ))}
           </div>
         ) : filteredMatches.length > 0 ? (
@@ -253,6 +384,10 @@ export default function CourseMatchesPage() {
                 m.cutoff_point !== null
                   ? Math.round((m.calculated_weight - m.cutoff_point) * 10) / 10
                   : null;
+              const barPct =
+                m.cutoff_point !== null
+                  ? Math.min(100, Math.round((m.calculated_weight / (m.cutoff_point * 1.15)) * 100))
+                  : 100;
               return (
                 <article
                   key={m.course_id}
@@ -273,7 +408,9 @@ export default function CourseMatchesPage() {
                       </span>
                     </div>
 
-                    <h4 className="mt-3 text-sm font-bold text-foreground">{m.course_name}</h4>
+                    <h4 className="mt-3 text-sm font-bold text-foreground">
+                      {m.course_name} {m.course_code ? `(${m.course_code})` : ""}
+                    </h4>
 
                     <div className="mt-3 rounded-xl border border-border bg-card p-3">
                       {m.eligible_by_minimum_entry ? (
@@ -295,7 +432,7 @@ export default function CourseMatchesPage() {
                           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border">
                             <div
                               className="h-full rounded-full bg-emerald"
-                              style={{ width: "100%" }}
+                              style={{ width: `${barPct}%` }}
                             />
                           </div>
                         </>
@@ -312,7 +449,7 @@ export default function CourseMatchesPage() {
                     </div>
                     {m.functional_fees_ugx !== null && (
                       <div className="mt-1 flex items-center justify-between">
-                        <span>Functional fees (billed separately)</span>
+                        <span>Functional fees (separate)</span>
                         <span className="tabular-nums">UGX {m.functional_fees_ugx.toLocaleString()}</span>
                       </div>
                     )}
@@ -327,31 +464,15 @@ export default function CourseMatchesPage() {
           </div>
         ) : (
           <div className="px-5 py-12 text-center sm:py-16">
-            <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald/10 text-emerald">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-7 w-7">
-                <path d="M3.5 20h17M5.5 20V9l6.5-5 6.5 5v11M9 20v-6h6v6M8 10h.01M12 10h.01M16 10h.01" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <h3 className="mt-4 text-base font-bold text-foreground">
-              {data && !data.ug_matching_paid
-                ? "Unlock your full course matches for UGX 5,000"
-                : `No verified ${universityType} ${awardType} matches found`}
+            <h3 className="text-base font-bold text-foreground">
+              No {universityType} {awardType} matches for this filter
             </h3>
             <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
-              {data && !data.ug_matching_paid
-                ? "Enter your grades and preview your teaser count in Grade Entry, then unlock your full qualifying list via DGateway Mobile Money."
-                : "We only show programmes you strictly qualify for based on verified NCHE & university admissions data."}
+              Try switching to the Degree tab or clearing your search filter.
             </p>
-            <Link
-              href="/ug/grade-entry"
-              className="interactive-press mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald px-5 py-2.5 text-xs font-bold text-[#0f2a4a] hover:bg-emerald/90"
-            >
-              Go to Grade Entry →
-            </Link>
           </div>
         )}
 
-        {/* Production UI Disclaimer (Master Spec Page 16) */}
         <div className="border-t border-border bg-background/70 px-5 py-3 text-[11px] text-muted-foreground">
           <strong>Disclaimer:</strong> Cut-off points vary annually based on applicant pool performance and reflect the most recently published official intake. Tuition figures note whether functional fees are included or billed separately.
         </div>

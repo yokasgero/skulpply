@@ -3,52 +3,41 @@
 import {
   useEffect,
   useRef,
-  useState,
-  useMemo,
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
-import gsap, { ScrollTrigger, MotionPathPlugin } from "gsap/all";
+import gsap, { ScrollTrigger } from "gsap/all";
 import Lenis from "lenis";
 
 import PrismGlobe from "./PrismGlobe";
-import PricingCard from "./PricingCard";
-import { useSpringValue } from "@/lib/spring-physics";
 
-gsap.registerPlugin(ScrollTrigger, MotionPathPlugin);
+gsap.registerPlugin(ScrollTrigger);
 
 /**
- * GlobeMotion — Scroll-scrubbed 3D prism globe following the aurora ribbon.
+ * GlobeMotion — Silky 60fps scroll-scrubbed 3D Earth prism globe.
  *
- * Per Master Spec Section 8 (Landing Page — Concept A):
- *   • Spinning translucent 3D prism globe
- *   • Globe travels along inline SVG aurora spline:
- *       lower-left → center foreground → upper-right, reversing on scroll up
- *   • Enter (0%–15%): scale 0.35 → 1.35, glides into center foreground
- *   • 5 sequential stops, one card visible at a time while globe rotates
- *   • Exit (85%–100%): retraces ribbon to corner, scale 1.35 → 0.35
- *   • Exit pricing cards slide up (UGX 5,000 vs. $5/mo · $50/yr)
- *   • Mobile: 100svh, DPR capped at 1.5, CSS fallback on reduced-motion
+ * Zero React `setState` calls during scroll:
+ *   • Lenis smooth scroll + GSAP ScrollTrigger update `targetProgressRef`
+ *   • Single `requestAnimationFrame` loop integrates damped spring physics
+ *     (Hooke's Law + viscous damping) and mutates DOM transforms directly
+ *   • Passes `spinRef` to Three.js `PrismGlobe` so `useFrame` reads it natively
  */
 
 const STOPS = [
   {
     num: "01",
     label: "Weight Engine",
-    body:
-      "Old (D1–F9) & New (A–E) curricula, PUJAB weighting, +1.5 female bonus.",
+    body: "Old (D1–F9) & New (A–E) curricula, PUJAB weighting, +1.5 female bonus.",
   },
   {
     num: "02",
     label: "Explore Universities",
-    body:
-      "10 public universities first (weight vs. cut-off), then private NCHE-accredited.",
+    body: "10 public universities first (weight vs. cut-off), then private NCHE-accredited.",
   },
   {
     num: "03",
     label: "Qualified Matches",
-    body:
-      "Degree, Diploma, HEC & Certificate — only programmes you qualify for, with cost/duration.",
+    body: "Degree, Diploma, HEC & Certificate — only programmes you qualify for, with cost/duration.",
   },
   {
     num: "04",
@@ -59,6 +48,33 @@ const STOPS = [
     num: "05",
     label: "Career & Boot Camps",
     body: "Fellowships and IT boot camps — every link manually admin-approved.",
+  },
+] as const;
+
+const ORBIT_CARDS = [
+  {
+    title: "Explore Universities",
+    desc: "Top Degrees & Programmes across Uganda",
+    cta: "→ Discover Courses",
+    href: "/ug/course-matches",
+    accent: "text-emerald-300",
+    offset: 0,
+  },
+  {
+    title: "Scholarships & Funding",
+    desc: "Full Tuition Awards & Merit Grants",
+    cta: "→ Check Opportunities",
+    href: "/ug/verified-basket",
+    accent: "text-accent-gold",
+    offset: (Math.PI * 2) / 3,
+  },
+  {
+    title: "Career & Skill Pathways",
+    desc: "Fellowships, IT Boot Camps & Global",
+    cta: "→ Find Opportunities",
+    href: "/global",
+    accent: "text-cyan-300",
+    offset: (Math.PI * 4) / 3,
   },
 ] as const;
 
@@ -92,69 +108,66 @@ const getReducedMotionSnapshot = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const getServerReducedMotionSnapshot = () => false;
 
-function positionForProgress(p: number) {
+function positionForProgress(p: number, isMobile: boolean) {
   const smooth = (t: number) => t * t * (3 - 2 * t);
+  if (isMobile) {
+    // Portrait S-curve (PDF Page 13): bottom-center -> center foreground -> upper-center
+    if (p <= ENTER_END) {
+      const k = smooth(p / ENTER_END);
+      return {
+        x: 0,
+        y: 25 * (1 - k) + -6 * k,
+        scale: 0.62 + (1.02 - 0.62) * k,
+      };
+    }
+    if (p >= EXIT_START) {
+      const k = smooth((p - EXIT_START) / (1 - EXIT_START));
+      return {
+        x: 0,
+        y: -6 + -25 * k,
+        scale: 1.02 - (1.02 - 0.45) * k,
+      };
+    }
+    return { x: 0, y: -6, scale: 1.02 };
+  }
+
+  // Desktop: diagonal aurora path (lower-left/right-hero -> center foreground -> upper-right)
   if (p <= ENTER_END) {
-    // Hero (p=0): prominently positioned on the right inside the orbiting rings;
-    // Enter (0->15%): glides smoothly into center foreground (scale 1.25).
     const k = smooth(p / ENTER_END);
     return {
       x: 20 * (1 - k),
       y: 2 * (1 - k),
-      scale: 0.98 + (1.25 - 0.98) * k,
+      scale: 0.96 + (1.22 - 0.96) * k,
     };
   }
   if (p >= EXIT_START) {
-    // Exit (85->100%): glides along the aurora ribbon to the upper-right corner.
     const k = smooth((p - EXIT_START) / (1 - EXIT_START));
     return {
-      x: 32 * k,
-      y: -26 * k,
-      scale: 1.25 - (1.25 - 0.42) * k,
+      x: 30 * k,
+      y: -25 * k,
+      scale: 1.22 - (1.22 - 0.42) * k,
     };
   }
-  return { x: 0, y: 0, scale: 1.25 };
-}
-
-function stopIndexForProgress(p: number): number | null {
-  if (p < ENTER_END || p >= EXIT_START) return null;
-  const rel = (p - ENTER_END) / STOP_SPAN;
-  const idx = Math.floor(rel);
-  return idx >= STOPS.length ? STOPS.length - 1 : idx;
+  return { x: 0, y: -4, scale: 1.22 };
 }
 
 export default function GlobeMotion() {
-  const triggerRef = useRef<HTMLDivElement>(null);
-  const pinRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const globeRef = useRef<HTMLDivElement>(null);
-  const [progress, setProgress] = useState(0);
-  const [orbitAngle, setOrbitAngle] = useState(0);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const scrollCueRef = useRef<HTMLDivElement>(null);
+  const orbitRingRef = useRef<HTMLDivElement>(null);
+  const orbitCardRefs = useRef<Array<HTMLAnchorElement | null>>([]);
+  const stopRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const exitRef = useRef<HTMLDivElement>(null);
+
+  const targetProgressRef = useRef(0);
+  const springRef = useRef({ x: 0, v: 0 });
+  const spinRef = useRef(0);
+  const orbitAngleRef = useRef(0);
   const orbitPausedRef = useRef(false);
-  const angularVelocityRef = useRef(0.28);
+  const angularVelRef = useRef(0.28);
 
-  // Real damped spring physics for globe scroll-coupled motion (mass + inertia)
-  const springProgress = useSpringValue(progress, {
-    stiffness: 140,
-    damping: 20,
-    mass: 1.15,
-    precision: 0.0005,
-  });
-
-  useEffect(() => {
-    let rafId = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.032);
-      last = now;
-      // Smooth angular momentum: decelerates with viscous friction when hovered
-      const targetVel = orbitPausedRef.current ? 0 : 0.28;
-      angularVelocityRef.current += (targetVel - angularVelocityRef.current) * Math.min(1, dt * 6);
-      setOrbitAngle((prev) => (prev + dt * angularVelocityRef.current) % (Math.PI * 2));
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, []);
   const isMounted = useSyncExternalStore(
     subscribeToMount,
     getMountedSnapshot,
@@ -171,44 +184,143 @@ export default function GlobeMotion() {
     getServerLowPowerSnapshot,
   );
 
-  // Lenis smooth scroll + GSAP ScrollTrigger pin stage (client only)
+  // Lenis + GSAP ScrollTrigger + single 60/120fps rAF loop (zero React re-renders)
   useEffect(() => {
-    if (!isMounted || reducedMotion || !triggerRef.current || !pinRef.current) return;
+    if (!isMounted || reducedMotion || lowPowerDevice || !trackRef.current) return;
 
     const isMobile = window.matchMedia("(max-width: 767px)").matches;
-    const lenis = new Lenis({ duration: isMobile ? 0.6 : 1 });
+    const lenis = new Lenis({
+      duration: isMobile ? 0.7 : 1.05,
+      smoothWheel: true,
+    });
     lenis.on("scroll", () => ScrollTrigger.update());
-    const ticker = (time: number) => {
+
+    const lenisTicker = (time: number) => {
       lenis.raf(time * 1000);
     };
-    gsap.ticker.add(ticker);
+    gsap.ticker.add(lenisTicker);
     gsap.ticker.lagSmoothing(0);
 
     const scrollTrigger = ScrollTrigger.create({
-      trigger: triggerRef.current,
-      pin: pinRef.current,
-      pinSpacing: false,
+      trigger: trackRef.current,
       start: "top top",
-      end: () => `+=${window.innerHeight * 7}px`,
-      anticipatePin: 1,
+      end: "bottom bottom",
+      scrub: true,
       onUpdate: (self: ScrollTrigger) => {
-        setProgress(gsap.utils.clamp(0, 1, self.progress));
+        targetProgressRef.current = gsap.utils.clamp(0, 1, self.progress);
       },
     });
 
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const frame = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.032);
+      lastTime = now;
+
+      // 1. Damped spring physics on scroll progress
+      const target = targetProgressRef.current;
+      const s = springRef.current;
+      const stiffness = 135;
+      const damping = 21;
+      const accel = -stiffness * (s.x - target) - damping * s.v;
+      s.v += accel * dt;
+      s.x += s.v * dt;
+      const p = Math.max(0, Math.min(1, s.x));
+
+      // Update Three.js spin ref directly
+      spinRef.current = p * Math.PI * 2.5;
+
+      // 2. Position & scale 3D globe along aurora ribbon (desktop diagonal vs mobile S-curve)
+      const isViewportMobile = window.innerWidth < 1024;
+      const { x, y, scale } = positionForProgress(p, isViewportMobile);
+      if (globeRef.current) {
+        globeRef.current.style.transform = `translate3d(-50%, -50%, 0) translate3d(${x.toFixed(2)}vw, ${y.toFixed(2)}vh, 0) scale(${scale.toFixed(4)})`;
+      }
+
+      // 3. Hero cross-fade (0% -> 14%)
+      const heroOpacity = p < ENTER_END ? Math.max(0, 1 - p / (ENTER_END * 0.85)) : 0;
+      if (heroRef.current) {
+        heroRef.current.style.opacity = heroOpacity.toFixed(3);
+        heroRef.current.style.transform = `translate3d(0, ${(p * -45).toFixed(1)}px, 0)`;
+        heroRef.current.style.pointerEvents = heroOpacity > 0.15 ? "auto" : "none";
+      }
+      if (scrollCueRef.current) {
+        scrollCueRef.current.style.opacity = Math.max(0, 1 - p * 12).toFixed(3);
+      }
+
+      // 4. Orbiting ring & 3 category cards (visibly pass behind & in front of globe)
+      const targetVel = orbitPausedRef.current ? 0 : 0.28;
+      angularVelRef.current += (targetVel - angularVelRef.current) * Math.min(1, dt * 6);
+      orbitAngleRef.current = (orbitAngleRef.current + dt * angularVelRef.current) % (Math.PI * 2);
+
+      if (orbitRingRef.current) {
+        orbitRingRef.current.style.opacity = heroOpacity.toFixed(3);
+        orbitRingRef.current.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}vw), calc(-50% + ${y.toFixed(2)}vh), 0)`;
+      }
+
+      ORBIT_CARDS.forEach((card, i) => {
+        const el = orbitCardRefs.current[i];
+        if (!el) return;
+        const theta = orbitAngleRef.current + card.offset;
+        const tilt = -0.22;
+        const rx = 215;
+        const ry = 82;
+        const rawX = Math.cos(theta) * rx;
+        const rawY = Math.sin(theta) * ry;
+        const ox = rawX * Math.cos(tilt) - rawY * Math.sin(tilt);
+        const oy = rawX * Math.sin(tilt) + rawY * Math.cos(tilt);
+        const depth = Math.sin(theta);
+        const inFront = depth > 0;
+        const cardScale = inFront ? 0.96 + depth * 0.08 : 0.78 + (depth + 1) * 0.16;
+        const cardOpacity =
+          (inFront ? 0.94 + depth * 0.06 : 0.2 + (depth + 1) * 0.34) * heroOpacity;
+
+        // Only mutate GPU-composited transform & opacity (never filter: blur on backdrop-blur cards)
+        el.style.transform = `translate3d(calc(-50% + ${x.toFixed(2)}vw + ${ox.toFixed(1)}px), calc(-50% + ${y.toFixed(2)}vh + ${oy.toFixed(1)}px), 0) scale(${cardScale.toFixed(3)})`;
+        el.style.opacity = cardOpacity.toFixed(3);
+        el.style.zIndex = inFront ? "30" : "10";
+        el.style.pointerEvents = heroOpacity > 0.15 && inFront ? "auto" : "none";
+      });
+
+      // 5. 5 Sequential Stops (strictly 1 card visible at a time, smooth cross-fade)
+      STOPS.forEach((_, i) => {
+        const el = stopRefs.current[i];
+        if (!el) return;
+        const start = ENTER_END + i * STOP_SPAN;
+        const end = start + STOP_SPAN;
+        const fade = STOP_SPAN * 0.22;
+        let vis = 0;
+        if (p >= start && p <= end) {
+          if (p < start + fade) vis = (p - start) / fade;
+          else if (p > end - fade) vis = (end - p) / fade;
+          else vis = 1;
+        }
+        el.style.opacity = vis.toFixed(3);
+        el.style.transform = `translate3d(0, ${((1 - vis) * 18).toFixed(1)}px, 0) scale(${(0.96 + vis * 0.04).toFixed(3)})`;
+        el.style.pointerEvents = vis > 0.35 ? "auto" : "none";
+      });
+
+      // 6. Exit Pricing Cards (85% -> 100%)
+      const exitVis = p >= EXIT_START ? Math.min(1, (p - EXIT_START) / 0.1) : 0;
+      if (exitRef.current) {
+        exitRef.current.style.opacity = exitVis.toFixed(3);
+        exitRef.current.style.transform = `translate3d(-50%, ${((1 - exitVis) * 36).toFixed(1)}px, 0)`;
+        exitRef.current.style.pointerEvents = exitVis > 0.35 ? "auto" : "none";
+      }
+
+      rafId = requestAnimationFrame(frame);
+    };
+
+    rafId = requestAnimationFrame(frame);
+
     return () => {
+      cancelAnimationFrame(rafId);
       lenis.destroy();
-      gsap.ticker.remove(ticker);
+      gsap.ticker.remove(lenisTicker);
       scrollTrigger.kill();
     };
-  }, [isMounted, reducedMotion]);
-
-  const { x, y, scale } = useMemo(() => positionForProgress(springProgress), [
-    springProgress,
-  ]);
-  const activeStop = useMemo(() => stopIndexForProgress(springProgress), [springProgress]);
-  const showExit = springProgress >= EXIT_START;
-  const showEnter = springProgress < ENTER_END;
+  }, [isMounted, reducedMotion, lowPowerDevice]);
 
   if (!isMounted || reducedMotion || lowPowerDevice) {
     return (
@@ -217,8 +329,6 @@ export default function GlobeMotion() {
         <div className="relative z-10 flex w-full max-w-6xl flex-col items-center">
           <div className="relative flex h-[42svh] min-h-72 w-full items-center justify-center sm:h-[54svh]">
             <PrismGlobe spin={0} scale={1.15} x={0} y={0} fallback />
-            <div className="pointer-events-none absolute left-1/2 top-1/2 h-[min(72vw,28rem)] w-[min(72vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-emerald-200/20" />
-            <div className="pointer-events-none absolute left-1/2 top-1/2 h-[min(86vw,34rem)] w-[min(86vw,34rem)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan-200/10" />
           </div>
           <div className="status-enter -mt-4 max-w-2xl space-y-4 text-center">
             <p className="inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-emerald/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200">
@@ -226,11 +336,10 @@ export default function GlobeMotion() {
               64 NCHE-Accredited Universities
             </p>
             <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-6xl">
-              STOP GUESSING.{" "}
-              <span className="text-accent-gold">GET MATCHED.</span>
+              STOP GUESSING. <span className="text-accent-gold">GET MATCHED.</span>
             </h1>
             <p className="mx-auto max-w-xl text-base leading-7 text-slate-200 sm:text-lg">
-              The university and scholarship matching platform built for students in Uganda and beyond. Compute exact cut-off weights and unlock verified opportunities.
+              The university and scholarship matching platform built for students in Uganda and beyond.
             </p>
             <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row">
               <Link href="/ug/grade-entry" className="interactive-press rounded-full bg-emerald px-7 py-3.5 font-bold text-deep-navy shadow-[0_0_42px_rgba(16,185,129,.35)] hover:bg-emerald/90">
@@ -241,55 +350,30 @@ export default function GlobeMotion() {
               </Link>
             </div>
           </div>
-          <div className="mt-8 flex flex-wrap justify-center gap-3 text-xs text-slate-100/90">
-            {["Course matching", "Verified scholarships", "Fellowships & boot camps"].map((item, index) => (
-              <span key={item} className="flex items-center gap-2 rounded-full border border-white/15 bg-[#0b1220]/65 px-4 py-2 backdrop-blur-xl shadow-lg">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_10px_#10b981]" />
-                {item}
-              </span>
-            ))}
-          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="relative w-full min-h-[100svh] bg-transparent text-white">
-      <div
-        ref={triggerRef}
-        className="relative w-full"
-        style={{ height: "calc(100svh * 7)" }}
-      >
-        <div ref={pinRef} className="relative h-[100svh] w-full">
-        {/* Inline SVG aurora spline (motion-path guide, emerald→teal→gold) */}
+    <div ref={trackRef} className="relative h-[600svh] w-full bg-transparent text-white">
+      {/* Sticky 100svh stage — zero pin-jump, smooth 60fps transforms */}
+      <div className="sticky top-0 h-[100svh] w-full overflow-hidden">
+        {/* Desktop diagonal aurora spline (>= 1024px) */}
         <svg
-          className="fixed inset-0 z-[-1] pointer-events-none"
-          width="100%"
-          height="100%"
+          className="pointer-events-none absolute inset-0 z-0 hidden h-full w-full lg:block"
           viewBox="0 0 1000 1000"
           preserveAspectRatio="none"
+          aria-hidden="true"
         >
           <defs>
-            <linearGradient
-              id="aurora-gradient"
-              x1="0%"
-              y1="100%"
-              x2="100%"
-              y2="0%"
-            >
+            <linearGradient id="aurora-gradient" x1="0%" y1="100%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#10B981" />
               <stop offset="50%" stopColor="#06B6D4" />
               <stop offset="100%" stopColor="#F59E0B" />
             </linearGradient>
-            <filter
-              id="aurora-glow"
-              x="-50%"
-              y="-50%"
-              width="200%"
-              height="200%"
-            >
-              <feGaussianBlur stdDeviation={30} result="colored-blur" />
+            <filter id="aurora-glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation={26} result="colored-blur" />
               <feMerge>
                 <feMergeNode in="colored-blur" />
                 <feMergeNode in="SourceGraphic" />
@@ -300,235 +384,207 @@ export default function GlobeMotion() {
             id="aurora-path"
             d="M 100 900 C 250 250 650 650 900 100"
             stroke="url(#aurora-gradient)"
-            strokeWidth={16}
+            strokeWidth={18}
             fill="none"
             filter="url(#aurora-glow)"
-            opacity={0.22}
+            opacity={0.28}
           />
         </svg>
 
-        {/* Spinning 3D glass globe — generous unclipped container at z-20 */}
+        {/* Mobile portrait S-curve aurora spline (< 1024px, PDF Page 13) */}
+        <svg
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full lg:hidden"
+          viewBox="0 0 400 900"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M 140 860 C 320 680 60 440 200 280 C 310 150 260 60 220 30"
+            stroke="url(#aurora-gradient)"
+            strokeWidth={14}
+            fill="none"
+            filter="url(#aurora-glow)"
+            opacity={0.32}
+          />
+        </svg>
+
+        {/* Smooth 3D Earth prism globe (z-20) */}
         <div
           ref={globeRef}
-          className="fixed left-1/2 top-1/2 z-20 pointer-events-none"
+          className="pointer-events-none absolute left-1/2 top-1/2 z-20"
           style={{
-            transform: `translate(-50%, -50%) translate(${x}vw, ${y}vh) scale(${scale})`,
+            transform: "translate3d(-50%, -50%, 0) translate3d(20vw, 2vh, 0) scale(0.96)",
             width: "min(95vw, 840px)",
             height: "min(95vw, 840px)",
-            transition: "none",
             willChange: "transform",
           }}
         >
-          <PrismGlobe spin={springProgress * Math.PI * 2} scale={1} x={0} y={0} fallback={false} />
+          <PrismGlobe spinRef={spinRef} fallback={false} />
         </div>
 
-        {/* Orbiting category cards centered on the globe — pass BEHIND globe (z-10) & IN FRONT (z-30) */}
-        {showEnter && (
-          <div
-            className="fixed left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 lg:block"
-            style={{
-              transform: `translate(calc(-50% + ${x}vw), calc(-50% + ${y}vh))`,
-              width: "520px",
-              height: "520px",
-              zIndex: 25,
-              pointerEvents: "none",
-            }}
-          >
-            {/* Tilted orbital track matching the cards' exact path */}
-            <svg
-              aria-hidden="true"
-              viewBox="-260 -260 520 520"
-              className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-            >
-              <ellipse
-                cx="0"
-                cy="0"
-                rx="225"
-                ry="88"
-                transform="rotate(-14)"
-                fill="none"
-                stroke="rgba(16, 185, 129, 0.22)"
-                strokeWidth="1.2"
-                strokeDasharray="4 6"
-              />
-            </svg>
-          </div>
-        )}
-
-        {showEnter &&
-          [
-            {
-              title: "Explore Universities",
-              desc: "Top Degrees & Programmes across Uganda",
-              cta: "→ Discover Courses",
-              href: "/ug/course-matches",
-              accent: "text-emerald-300",
-              offset: 0,
-            },
-            {
-              title: "Scholarships & Funding",
-              desc: "Full Tuition Awards & Merit Grants",
-              cta: "→ Check Opportunities",
-              href: "/ug/verified-basket",
-              accent: "text-accent-gold",
-              offset: (Math.PI * 2) / 3,
-            },
-            {
-              title: "Career & Skill Pathways",
-              desc: "Fellowships, IT Boot Camps & Global",
-              cta: "→ Find Opportunities",
-              href: "/global",
-              accent: "text-cyan-300",
-              offset: (Math.PI * 4) / 3,
-            },
-          ].map((card) => {
-            const theta = orbitAngle + card.offset;
-            const tilt = -0.24; // matches -14deg tilted orbital ring
-            const rx = 225;
-            const ry = 88;
-            const rawX = Math.cos(theta) * rx;
-            const rawY = Math.sin(theta) * ry;
-            const ox = rawX * Math.cos(tilt) - rawY * Math.sin(tilt);
-            const oy = rawX * Math.sin(tilt) + rawY * Math.cos(tilt);
-            const depth = Math.sin(theta); // -1 (far behind globe) to +1 (front)
-            const inFront = depth > 0;
-            const cardScale = inFront ? 0.94 + depth * 0.14 : 0.72 + (depth + 1) * 0.2;
-            const cardOpacity = inFront
-              ? 0.9 + depth * 0.1
-              : Math.max(0.06, 0.48 + depth * 0.42);
-            const blurPx = inFront ? 0 : Math.abs(depth) * 3.5;
-
-            return (
-              <Link
-                key={card.title}
-                href={card.href}
-                onMouseEnter={() => { orbitPausedRef.current = true; }}
-                onMouseLeave={() => { orbitPausedRef.current = false; }}
-                style={{
-                  left: "50%",
-                  top: "50%",
-                  transform: `translate(calc(-50% + ${x}vw + ${ox.toFixed(1)}px), calc(-50% + ${y}vh + ${oy.toFixed(1)}px)) scale(${cardScale.toFixed(3)})`,
-                  opacity: cardOpacity,
-                  filter: blurPx > 0.1 ? `blur(${blurPx.toFixed(1)}px)` : "none",
-                  zIndex: inFront ? 30 : 10,
-                }}
-                className="fixed hidden max-w-[220px] rounded-2xl border border-white/15 bg-[#071324]/85 p-3.5 shadow-2xl backdrop-blur-xl transition-colors hover:border-emerald/50 lg:block"
-              >
-                <p className="text-xs font-bold text-white">{card.title}</p>
-                <p className="mt-1 text-[11px] text-slate-300">{card.desc}</p>
-                <span className={`mt-1.5 inline-block text-[11px] font-semibold ${card.accent}`}>
-                  {card.cta}
-                </span>
-              </Link>
-            );
-          })}
-
-        {/* Hero — visible during enter (0–15%) */}
+        {/* Tilted orbital ring track matching the 3 orbiting cards */}
         <div
-          className="fixed inset-0 z-30 flex flex-col items-center justify-center px-6 pt-14 pointer-events-none transition-all duration-700"
-          style={{ opacity: showEnter ? 1 : 0, transform: showEnter ? "translateY(0)" : "translateY(-12px)" }}
+          ref={orbitRingRef}
+          className="pointer-events-none absolute left-1/2 top-1/2 z-20 hidden lg:block"
+          style={{
+            transform: "translate3d(calc(-50% + 20vw), calc(-50% + 2vh), 0)",
+            width: "520px",
+            height: "520px",
+          }}
         >
-          <div className="relative grid w-full max-w-7xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-            <div className="relative z-30 max-w-xl p-2 sm:p-4">
+          <svg aria-hidden="true" viewBox="-260 -260 520 520" className="h-full w-full overflow-visible">
+            <ellipse
+              cx="0"
+              cy="0"
+              rx="225"
+              ry="88"
+              transform="rotate(-14)"
+              fill="none"
+              stroke="rgba(16, 185, 129, 0.24)"
+              strokeWidth="1.2"
+              strokeDasharray="4 6"
+            />
+          </svg>
+        </div>
+
+        {/* 3 Orbiting category cards passing behind (z-10) & in front (z-30) of globe */}
+        {ORBIT_CARDS.map((card, i) => (
+          <Link
+            key={card.title}
+            ref={(el) => {
+              orbitCardRefs.current[i] = el;
+            }}
+            href={card.href}
+            onMouseEnter={() => { orbitPausedRef.current = true; }}
+            onMouseLeave={() => { orbitPausedRef.current = false; }}
+            className="absolute left-1/2 top-1/2 hidden w-[212px] rounded-2xl border border-white/15 bg-[#0A1628]/88 p-3.5 shadow-2xl transition-colors hover:border-emerald/55 lg:block"
+            style={{ willChange: "transform, opacity" }}
+          >
+            <p className="text-xs font-bold text-white">{card.title}</p>
+            <p className="mt-1 text-[11px] text-slate-300">{card.desc}</p>
+            <span className={`mt-1.5 inline-block text-[11px] font-semibold ${card.accent}`}>
+              {card.cta}
+            </span>
+          </Link>
+        ))}
+
+        {/* Hero Left Copy (Desktop) / Top Copy above lower globe (Mobile PDF Page 13) */}
+        <div
+          ref={heroRef}
+          className="pointer-events-none absolute inset-0 z-30 flex items-start px-5 pt-24 lg:items-center lg:px-6 lg:pt-14"
+          style={{ willChange: "transform, opacity" }}
+        >
+          <div className="mx-auto grid w-full max-w-7xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
+            <div className="mx-auto max-w-xl text-center lg:mx-0 lg:p-4 lg:text-left">
               <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-emerald/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald" />
                 64 NCHE-Accredited Universities
               </p>
-              <h1 className="mb-4 text-4xl font-extrabold tracking-tight text-white sm:text-6xl">
+              <h1 className="mb-3 text-3xl font-extrabold tracking-tight text-white sm:text-5xl lg:mb-4 lg:text-6xl">
                 STOP GUESSING.{" "}
-                <span className="block text-accent-gold">GET MATCHED.</span>
+                <span className="block bg-gradient-to-r from-[#34D399] via-[#10B981] to-[#F59E0B] bg-clip-text text-transparent">
+                  GET MATCHED.
+                </span>
               </h1>
-              <p className="mb-6 text-base leading-7 text-slate-200 sm:text-lg">
+              <p className="mb-5 text-sm leading-6 text-slate-200 sm:text-base lg:mb-6 lg:text-lg lg:leading-7">
                 The AI-powered university and scholarship matching platform built for students in Uganda and beyond. Instantly find courses, compute exact cut-off points, and secure funding.
               </p>
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <Link
-                  href="/ug/grade-entry"
-                  className={`inline-flex items-center justify-center gap-2 rounded-full bg-emerald px-8 py-3.5 font-bold text-dark-canvas shadow-[0_0_42px_rgba(16,185,129,.35)] transition-colors hover:bg-emerald/90 ${showEnter ? "pointer-events-auto" : "pointer-events-none"}`}
-                >
-                  Know Your Fate <span aria-hidden="true">→</span>
-                </Link>
-              </div>
-              <p className="mt-5 text-xs font-medium text-slate-300">
+              <Link
+                href="/ug/grade-entry"
+                className="pointer-events-auto inline-flex items-center justify-center gap-2 rounded-full bg-emerald px-7 py-3 text-sm font-bold text-dark-canvas shadow-[0_0_42px_rgba(16,185,129,.35)] transition-colors hover:bg-emerald/90 lg:px-8 lg:py-3.5 lg:text-base"
+              >
+                Know Your Fate <span aria-hidden="true">→</span>
+              </Link>
+              <p className="mt-4 hidden text-xs font-medium text-slate-300 lg:block">
                 64 NCHE-accredited universities · 10 public PUJAB universities · Verified anti-scam basket
               </p>
             </div>
-
-            {/* Right column spacer for globe & orbiting cards */}
-            <div className="relative hidden h-[440px] lg:block" aria-hidden="true" />
-          </div>
-          <div aria-hidden="true" className="scroll-cue fixed bottom-7 left-1/2 z-30 -translate-x-1/2 text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-white/70" style={{ opacity: showEnter ? 1 : 0 }}>
-            <span className="mx-auto mb-1 block h-5 w-px bg-gradient-to-b from-emerald-300 to-transparent" />
-            Scroll to explore
+            <div className="hidden lg:block" aria-hidden="true" />
           </div>
         </div>
 
-        {/* 5 sequential scroll stops — one card visible at a time */}
-        {STOPS.map((stop, i) => {
-          const visible = activeStop === i;
-          return (
-            <div
-              key={stop.num}
-              className="fixed inset-0 z-20 flex flex-col items-center justify-center pointer-events-none transition-all duration-700 ease-out"
-              style={{
-                opacity: visible ? 1 : 0,
-                pointerEvents: visible ? "auto" : "none",
-                transform: visible ? "translateY(0) scale(1)" : "translateY(12px) scale(.98)",
-              }}
-              data-stop={stop.num}
-              aria-hidden={!visible}
-            >
-              <div className="max-w-xl rounded-3xl border border-white/10 bg-[#071324]/65 px-8 py-7 text-center shadow-2xl backdrop-blur-xl">
-                <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-slate-900/70 px-4 py-1.5 text-xs font-bold text-emerald-300">
-                  <span className="h-2 w-2 rounded-full bg-emerald-300" />
-                  {stop.num} / 05
-                </div>
-                <div className="mb-5 flex gap-1.5" aria-hidden="true">
-                  {STOPS.map((item, index) => <span key={item.num} className={`h-1 flex-1 rounded-full ${index <= i ? "bg-emerald-300" : "bg-white/15"}`} />)}
-                </div>
-                <h2 className="mb-3 text-3xl font-bold text-white sm:text-4xl">
-                  {stop.label}
-                </h2>
-                <p className="text-lg leading-relaxed text-slate-200">
-                  {stop.body}
-                </p>
+        {/* Scroll Cue */}
+        <div
+          ref={scrollCueRef}
+          aria-hidden="true"
+          className="scroll-cue pointer-events-none absolute bottom-7 left-1/2 z-30 -translate-x-1/2 text-center text-[10px] font-semibold uppercase tracking-[0.2em] text-white/70"
+        >
+          <span className="mx-auto mb-1 block h-5 w-px bg-gradient-to-b from-emerald-300 to-transparent" />
+          Scroll to explore
+        </div>
+
+        {/* 5 Sequential One-Item-at-a-Time Globe Stops (matching PDF Page 12) */}
+        {STOPS.map((stop, i) => (
+          <div
+            key={stop.num}
+            ref={(el) => {
+              stopRefs.current[i] = el;
+            }}
+            data-stop={stop.num}
+            className="pointer-events-none absolute inset-x-0 bottom-12 z-30 flex justify-center px-4"
+            style={{ opacity: 0, willChange: "transform, opacity" }}
+          >
+            <div className="w-full max-w-xl rounded-3xl border border-white/15 bg-[#071324]/75 px-7 py-6 text-center shadow-2xl backdrop-blur-xl">
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-slate-900/70 px-3.5 py-1 text-xs font-bold text-emerald-300">
+                <span className="h-2 w-2 rounded-full bg-emerald-300" />
+                {stop.num} / 05 · {stop.label}
+              </div>
+              <p className="text-base leading-relaxed text-slate-100 sm:text-lg">
+                {stop.body}
+              </p>
+              <div className="mt-4 flex items-center justify-center gap-2" aria-hidden="true">
+                {STOPS.map((item, idx) => (
+                  <span
+                    key={item.num}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === i
+                        ? "w-8 bg-emerald-300"
+                        : idx < i
+                          ? "w-4 bg-emerald-300/60"
+                          : "w-4 bg-white/15"
+                    }`}
+                  />
+                ))}
               </div>
             </div>
-          );
-        })}
+          </div>
+        ))}
 
-        {/* Exit pricing cards — visible during exit (85–100%) */}
+        {/* Exit Call-to-Action (85% -> 100%, no pricing cards) */}
         <div
-          className={`fixed bottom-10 left-1/2 z-20 flex flex-col gap-6 items-center translate-x-[-50%] transition-all duration-700 ${showExit ? "pointer-events-auto" : "pointer-events-none"}`}
+          ref={exitRef}
+          className="pointer-events-none absolute inset-x-0 bottom-12 z-30 flex flex-col items-center gap-4 px-5 text-center"
           style={{
-            opacity: showExit ? 1 : 0,
-            transform: showExit
-              ? "translate(-50%, 0)"
-              : "translate(-50%, 40px)",
+            opacity: 0,
+            transform: "translate3d(0, 36px, 0)",
+            willChange: "transform, opacity",
           }}
         >
-          <div className="flex flex-col gap-4 sm:flex-row sm:gap-8">
-            <PricingCard
-              label="Ugandan Course Matching"
-              price="UGX 5,000"
-              note="One-time · iotec / relworx (MTN & Airtel)"
-              href="/ug/grade-entry"
-              color="deep-navy"
-              text="light-canvas"
-            />
-            <PricingCard
-              label="Verified Basket"
-              price="$5 / mo · $50 / yr"
-              note="+ taxes & fees · Stripe card rail"
-              href="/global/subscription"
-              color="deep-navy"
-              text="light-canvas"
-            />
+          <div className="w-full max-w-2xl rounded-3xl border border-white/15 bg-[#071324]/80 px-7 py-8 shadow-2xl backdrop-blur-xl">
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300">
+              Your future, verified
+            </p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+              Ready to see what you qualify for?
+            </h2>
+            <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-300">
+              Match your official exam results against accredited universities or explore verified scholarships and fellowships tailored to your country.
+            </p>
+            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+              <Link
+                href="/ug/grade-entry"
+                className="interactive-press inline-flex items-center justify-center gap-2 rounded-full bg-emerald px-7 py-3 text-sm font-bold text-[#0F2A4A] shadow-lg shadow-emerald/25 hover:bg-emerald/90"
+              >
+                Start Uganda Matching <span aria-hidden="true">→</span>
+              </Link>
+              <Link
+                href="/global"
+                className="interactive-press inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/5 px-6 py-3 text-sm font-semibold text-white hover:bg-white/10"
+              >
+                Explore Global Portal <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
           </div>
-          <p className="mt-2 px-4 text-xs text-slate-300">
-            Fully bidirectional — scroll back up to retrace the aurora ribbon.
-          </p>
-        </div>
         </div>
       </div>
     </div>

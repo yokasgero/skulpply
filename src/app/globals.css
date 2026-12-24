@@ -4,6 +4,8 @@
   --color-deep-navy: #0f2a4a;
   --color-emerald: #10b981;
   --color-accent-gold: #f59e0b;
+  --color-amber: #f59e0b;
+  --color-rose: #ef4444;
   --color-light-canvas: #f8fafc;
   --color-dark-canvas: #0b1220;
   --color-background: var(--app-background);
@@ -24,19 +26,19 @@
   --app-background: #f8fafc;
   --app-foreground: #0f2a4a;
   --app-surface: #ffffff;
-  --app-muted: #64748b;
-  --app-muted-foreground: #334155;
-  --app-border: #e2e8f0;
+  --app-muted: #4b5563;
+  --app-muted-foreground: #4b5563;
+  --app-border: #d8e2ef;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
   --app-background: #0b1220;
   --app-foreground: #f8fafc;
-  --app-surface: #0f1d31;
+  --app-surface: #131f33;
   --app-muted: #94a3b8;
   --app-muted-foreground: #cbd5e1;
-  --app-border: #263449;
+  --app-border: #1f2e47;
 }
 
 :root[data-theme="dark"] .bg-red-50 {
@@ -63,19 +65,15 @@
   background-color: rgb(127 29 29 / 25%);
 }
 
-:root[data-theme="dark"] .bg-emerald.text-deep-navy {
-  color: #064e3b;
-}
-
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
     --app-background: #0b1220;
     --app-foreground: #f8fafc;
-    --app-surface: #0f1d31;
+    --app-surface: #131f33;
     --app-muted: #94a3b8;
     --app-muted-foreground: #cbd5e1;
-    --app-border: #263449;
+    --app-border: #1f2e47;
   }
 
   :root:not([data-theme]) .bg-red-50 {
@@ -101,36 +99,37 @@
   :root:not([data-theme]) .hover\:bg-red-50:hover {
     background-color: rgb(127 29 29 / 25%);
   }
-
-  :root:not([data-theme]) .bg-emerald.text-deep-navy {
-    color: #064e3b;
-  }
 }
 
 * {
   box-sizing: border-box;
 }
 
-html {
-  scroll-behavior: smooth;
+/* Note: Intentionally omit scroll-behavior: smooth so Lenis has full control without jitter. */
+html,
+body {
+  overflow-x: clip;
 }
 
 body {
   background: var(--app-background);
   color: var(--app-foreground);
   font-family: var(--font-sans);
-  font-feature-settings: "ss01" on;
   text-rendering: optimizeLegibility;
 }
 
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 ::selection {
-  background: rgb(16 185 129 / 22%);
+  background: rgb(16 185 129 / 24%);
   color: var(--app-foreground);
 }
 
 :focus-visible {
-  outline: 3px solid rgb(16 185 129 / 75%);
-  outline-offset: 3px;
+  outline: 2px solid rgb(16 185 129 / 85%);
+  outline-offset: 2px;
 }
 
 button,
@@ -146,16 +145,6 @@ a[href] {
   touch-action: manipulation;
 }
 
-button,
-a[href] {
-  transition:
-    color 180ms ease,
-    background-color 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms ease;
-}
-
 button:not(:disabled) {
   cursor: pointer;
 }
@@ -165,85 +154,91 @@ select,
 textarea {
   color: var(--app-foreground);
   transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    background-color 180ms ease;
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
 }
 
 input:focus,
 select:focus,
 textarea:focus {
   border-color: #10b981;
-  box-shadow: 0 0 0 3px rgb(16 185 129 / 14%);
+  box-shadow: 0 0 0 3px rgb(16 185 129 / 16%);
   outline: none;
 }
 
 .page-transition {
-  animation: page-enter 420ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  animation: page-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .origin-menu {
   transform-origin: var(--origin-x, 100%) var(--origin-y, 0%);
-  animation: origin-menu-in 260ms cubic-bezier(0.22, 1.28, 0.36, 1) both;
+  animation: origin-menu-in 220ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
 }
 
 .origin-modal {
   transform-origin: var(--origin-x, 50%) var(--origin-y, 50%);
-  animation: origin-menu-in 300ms cubic-bezier(0.22, 1.28, 0.36, 1) both;
+  animation: origin-menu-in 260ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
 }
 
 .status-enter {
-  animation: status-enter 240ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
-}
-
-.fallback-feature {
-  animation: feature-enter 460ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
-}
-
-.pathway-card {
-  animation: feature-enter 540ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
-}
-
-.pathway-card:nth-child(2) {
-  animation-delay: 90ms;
+  animation: status-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .card-lift {
   transition:
-    transform 220ms cubic-bezier(0.2, 0.75, 0.25, 1),
-    border-color 220ms ease,
-    box-shadow 220ms ease;
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
 }
 
 .card-lift:hover {
-  transform: translateY(-3px);
-  border-color: rgb(16 185 129 / 36%);
-  box-shadow: 0 16px 36px rgb(15 42 74 / 8%);
+  transform: translateY(-2px);
+  border-color: rgb(16 185 129 / 40%);
+  box-shadow: 0 12px 28px rgb(7 13 25 / 14%);
 }
 
 .tab-indicator {
   transition:
-    background-color 180ms ease,
-    color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
 }
 
 .interactive-press {
   transition:
-    transform 140ms ease,
-    background-color 180ms ease,
-    color 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease;
+    transform 120ms ease,
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 
 .interactive-press:active {
-  transform: translateY(1px) scale(0.985);
+  transform: scale(0.98);
 }
 
-.text-deep-navy {
-  color: var(--app-foreground);
+/* Explicit dark-mode readability for headings using text-deep-navy, while keeping button labels dark on bright emerald */
+:root[data-theme="dark"] .text-deep-navy {
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .bg-emerald.text-deep-navy,
+:root[data-theme="dark"] .bg-amber-500.text-deep-navy,
+:root[data-theme="dark"] .bg-accent-gold.text-deep-navy {
+  color: #071324;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .text-deep-navy {
+    color: #f8fafc;
+  }
+
+  :root:not([data-theme]) .bg-emerald.text-deep-navy,
+  :root:not([data-theme]) .bg-amber-500.text-deep-navy,
+  :root:not([data-theme]) .bg-accent-gold.text-deep-navy {
+    color: #071324;
+  }
 }
 
 .bg-background {
@@ -277,46 +272,44 @@ textarea:focus {
 @keyframes page-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes origin-menu-in {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.84);
-    filter: blur(4px);
+    transform: scale(0.92) translate3d(0, -4px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
+    transform: scale(1) translate3d(0, 0, 0);
   }
 }
 
 @keyframes reel-digit-in {
   from {
     opacity: 0;
-    transform: translateY(65%) scale(0.85);
+    transform: translate3d(0, 65%, 0) scale(0.85);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes otp-box-in {
   from {
     opacity: 0;
-    transform: translate(-10px, 18px) rotate(-9deg) scale(0.76);
+    transform: translate3d(-10px, 18px, 0) rotate(-9deg) scale(0.76);
   }
   to {
     opacity: 1;
-    transform: translate(0, 0) rotate(0deg) scale(1);
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
   }
 }
 
@@ -338,67 +331,23 @@ textarea:focus {
 @keyframes status-enter {
   from {
     opacity: 0;
-    transform: translateY(-5px);
+    transform: translate3d(0, -4px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
-@keyframes feature-enter {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
+@keyframes aurora-float {
+  0% {
+    transform: translate3d(-2%, -1%, 0) scale(1);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  50% {
+    transform: translate3d(2%, 1.5%, 0) scale(1.04);
   }
-}
-
-@keyframes drift-a1 {
-  from {
-    transform: translate3d(-2%, 1%, 0) scale(0.96);
-  }
-  to {
-    transform: translate3d(8%, -7%, 0) scale(1.06);
-  }
-}
-
-@keyframes drift-a2 {
-  from {
-    transform: translate3d(3%, -2%, 0) scale(1.02);
-  }
-  to {
-    transform: translate3d(-8%, 8%, 0) scale(0.95);
-  }
-}
-
-@keyframes drift-a3 {
-  from {
-    transform: translate3d(-4%, 2%, 0) scale(0.96);
-  }
-  to {
-    transform: translate3d(6%, -6%, 0) scale(1.04);
-  }
-}
-
-@keyframes drift-a4 {
-  from {
-    transform: translate3d(2%, 4%, 0) scale(1.03);
-  }
-  to {
-    transform: translate3d(-7%, -5%, 0) scale(0.96);
-  }
-}
-
-@keyframes drift-a5 {
-  from {
-    transform: translate3d(-3%, -3%, 0) scale(0.97);
-  }
-  to {
-    transform: translate3d(8%, 5%, 0) scale(1.05);
+  100% {
+    transform: translate3d(-2%, -1%, 0) scale(1);
   }
 }
 
@@ -412,7 +361,6 @@ textarea:focus {
   *,
   *::before,
   *::after {
-    scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
