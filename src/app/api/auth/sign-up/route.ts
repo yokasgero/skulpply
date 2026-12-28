@@ -105,14 +105,41 @@ export async function POST(req: Request) {
         },
       });
 
+    let userId = created?.user?.id ?? null;
+
     if (createError) {
-      return NextResponse.json(
-        { ok: false, error: createError.message },
-        { status: 400 },
-      );
+      // If the user previously started sign-up but never verified, allow resuming
+      const { data: existingProfile } = await admin
+        .from("profiles")
+        .select("id, email_verified, verification_status")
+        .eq("email", email)
+        .maybeSingle();
+
+      if (
+        existingProfile &&
+        !existingProfile.email_verified &&
+        existingProfile.verification_status !== "queued_grace"
+      ) {
+        await admin.auth.admin.updateUserById(existingProfile.id, {
+          password,
+          user_metadata: {
+            role,
+            country_code: countryCode,
+            full_name: fullName,
+            phone: fullPhone,
+            education_type: educationType,
+          },
+        });
+        userId = existingProfile.id;
+      } else {
+        return NextResponse.json(
+          { ok: false, error: createError.message },
+          { status: 400 },
+        );
+      }
     }
 
-    if (!created.user) {
+    if (!userId) {
       return NextResponse.json(
         { ok: false, error: "Could not create user account." },
         { status: 500 },
@@ -121,7 +148,7 @@ export async function POST(req: Request) {
 
     const { error: profileError } = await admin.from("profiles").upsert(
       {
-        id: created.user.id,
+        id: userId,
         email,
         role,
         full_name: fullName,
@@ -137,7 +164,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      user_id: created.user.id,
+      user_id: userId,
       email,
       phone: fullPhone,
       role,

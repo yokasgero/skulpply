@@ -9,10 +9,13 @@ async function getStudent() {
   if (error) throw error;
   if (!user) return { response: NextResponse.json({ ok: false, error: "Authentication required" }, { status: 401 }) };
   const { data: profile, error: profileError } = await supabase
-    .from("profiles").select("role, email_verified, ug_matching_paid").eq("id", user.id).single();
+    .from("profiles").select("role, email_verified, verification_status, ug_matching_paid").eq("id", user.id).single();
   if (profileError) throw profileError;
   if (profile?.role !== "ug_student") return { response: NextResponse.json({ ok: false, error: "Uganda student account required" }, { status: 403 }) };
-  if (!profile.email_verified) return { response: NextResponse.json({ ok: false, error: "Verify your email first" }, { status: 403 }) };
+  const hasVerifiedOrGrace =
+    Boolean(profile.email_verified) ||
+    profile.verification_status === "queued_grace";
+  if (!hasVerifiedOrGrace) return { response: NextResponse.json({ ok: false, error: "Verify your email first" }, { status: 403 }) };
   return { supabase, user, profile };
 }
 

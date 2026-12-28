@@ -31,7 +31,7 @@ async function getStudentClient() {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role, gender, email_verified, education_type")
+    .select("role, gender, email_verified, verification_status, education_type")
     .eq("id", user.id)
     .single();
 
@@ -47,7 +47,10 @@ async function getStudentClient() {
       ),
     };
   }
-  if (!profile.email_verified && profile.role !== "admin") {
+  const hasVerifiedOrGrace =
+    Boolean(profile.email_verified) ||
+    profile.verification_status === "queued_grace";
+  if (!hasVerifiedOrGrace && profile.role !== "admin") {
     return {
       response: NextResponse.json(
         { ok: false, error: "Verify your email before saving grades" },

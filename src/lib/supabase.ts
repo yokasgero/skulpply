@@ -22,6 +22,7 @@ export function createBrowserSupabaseClient() {
 }
 
 export type Role = "ug_student" | "intl_student" | "admin";
+export type VerificationStatus = "pending" | "queued_grace" | "verified" | "expired";
 
 export interface Profile {
   id: string;
@@ -30,6 +31,8 @@ export interface Profile {
   country_code: string | null;
   gender: string | null;
   email_verified: boolean;
+  verification_status?: VerificationStatus;
+  verification_queued_at?: string | null;
   bachelors_field: string | null;
   ug_matching_paid: boolean;
   theme_pref: string | null;

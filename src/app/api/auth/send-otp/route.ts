@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import {
+  queueUserForNextDayVerification,
+  sendBrevoEmail,
+} from "@/lib/brevo-verification";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 export async function POST(req: Request) {
@@ -20,15 +24,24 @@ export async function POST(req: Request) {
 
     const admin = createSupabaseAdminClient();
 
-    // Resolve user_id if omitted
+    // Resolve user_id and profile metadata
     let userId = body?.user_id;
+    let role: string | null = null;
     if (!userId) {
       const { data: profile } = await admin
         .from("profiles")
-        .select("id")
+        .select("id, role, full_name")
         .eq("email", email)
         .maybeSingle();
       userId = profile?.id;
+      role = profile?.role ?? null;
+    } else {
+      const { data: profile } = await admin
+        .from("profiles")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+      role = profile?.role ?? null;
     }
 
     if (!userId) {
@@ -54,44 +67,74 @@ export async function POST(req: Request) {
 
     if (insertError) throw insertError;
 
-    // Send via Brevo
-    const apiKey = process.env.BREVO_API_KEY;
-    const fromEmail = process.env.BREVO_FROM_EMAIL ?? "noreply@skulpply.ug";
-    const fromName = process.env.BREVO_FROM_NAME ?? "Skulpply";
+    const hasApiKey = Boolean(process.env.BREVO_API_KEY);
+    const forceLimit = process.env.BREVO_FORCE_LIMIT === "true";
 
-    if (apiKey) {
-      const resp = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        headers: {
-          "api-key": apiKey,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          sender: { name: fromName, email: fromEmail },
-          to: [{ email, name }],
-          subject: "Verify your Skulpply account",
-          htmlContent: `
-            <h2>Welcome to Skulpply, ${name}</h2>
-            <p>Your 6-digit email verification code is:</p>
-            <p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${code}</p>
-            <p>This code expires in 15 minutes.</p>
-          `,
-        }),
+    if (!hasApiKey && !forceLimit) {
+      console.log("[Brevo dev fallback] Verification code for", email, "->", code);
+      return NextResponse.json({
+        ok: true,
+        sent_via: "dev_fallback",
+        dev_code: process.env.NODE_ENV !== "production" ? code : undefined,
       });
-      if (!resp.ok) {
-        const text = await resp.text();
-        console.error("Brevo send failed:", text);
-      }
+    }
+
+    const sendResult = await sendBrevoEmail({
+      to: email,
+      toName: name,
+      subject: "Verify your Skulpply account",
+      htmlContent: `
+        <h2>Welcome to Skulpply, ${name}</h2>
+        <p>Your 6-digit email verification code is:</p>
+        <p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${code}</p>
+        <p>This code expires in 15 minutes.</p>
+      `,
+    });
+
+    if (sendResult.ok) {
       return NextResponse.json({ ok: true, sent_via: "brevo" });
     }
 
-    console.log("[Brevo dev fallback] Verification code for", email, "->", code);
-    return NextResponse.json({
-      ok: true,
-      sent_via: "dev_fallback",
-      dev_code: process.env.NODE_ENV !== "production" ? code : undefined,
-    });
+    if (sendResult.rateLimited) {
+      console.warn(
+        "[Brevo] Rate/daily limit reached; queuing next-day verification link for",
+        email,
+      );
+      const { scheduledFor, autoLoginTokenHash } =
+        await queueUserForNextDayVerification({
+          admin,
+          userId,
+          email,
+          name,
+          reason: sendResult.error,
+        });
+
+      const redirectTo =
+        role === "admin"
+          ? "/admin"
+          : role === "intl_student"
+            ? "/global"
+            : "/ug/grade-entry";
+
+      return NextResponse.json({
+        ok: true,
+        sent_via: "queued_grace",
+        queued: true,
+        scheduled_for: scheduledFor,
+        link_valid_hours: 24,
+        auto_login_token_hash: autoLoginTokenHash,
+        role,
+        redirect_to: redirectTo,
+        message:
+          "You're signed in! Our email service reached its daily limit, so a verification link will be sent to your email tomorrow and will remain valid for 24 hours after it is sent.",
+      });
+    }
+
+    console.error("Brevo send failed:", sendResult.error);
+    return NextResponse.json(
+      { ok: false, error: "Could not send verification email. Please try again." },
+      { status: 502 },
+    );
   } catch (error) {
     console.error("Send OTP error:", error);
     return NextResponse.json(

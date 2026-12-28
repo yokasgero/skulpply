@@ -49,8 +49,14 @@ export async function POST(req: Request) {
 
     await admin
       .from("profiles")
-      .update({ email_verified: true })
+      .update({ email_verified: true, verification_status: "verified" })
       .eq("id", record.user_id);
+
+    await admin
+      .from("verification_queue")
+      .update({ status: "verified", verified_at: now })
+      .eq("user_id", record.user_id)
+      .in("status", ["queued", "sent"]);
 
     await admin.auth.admin.updateUserById(record.user_id, {
       email_confirm: true,

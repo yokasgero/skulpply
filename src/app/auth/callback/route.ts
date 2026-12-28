@@ -41,7 +41,7 @@ export async function GET(req: Request) {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role, email_verified")
+    .select("role, email_verified, verification_status")
     .eq("id", user.id)
     .single();
 
@@ -51,7 +51,10 @@ export async function GET(req: Request) {
     return NextResponse.redirect(signInUrl);
   }
 
-  if (!profile.email_verified) {
+  const hasAccess =
+    Boolean(profile.email_verified) ||
+    profile.verification_status === "queued_grace";
+  if (!hasAccess) {
     signInUrl.searchParams.set("verify", "1");
     return NextResponse.redirect(signInUrl);
   }

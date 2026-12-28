@@ -81,6 +81,8 @@ export default function SignInForm({
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
   const [resendSeconds, setResendSeconds] = useState(30);
   const [devCodeHint, setDevCodeHint] = useState<string | null>(null);
+  const [queuedGraceNotice, setQueuedGraceNotice] = useState<string | null>(null);
+  const [queuedRedirectTo, setQueuedRedirectTo] = useState<string | null>(null);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
@@ -132,7 +134,14 @@ export default function SignInForm({
     }
   };
 
-  const triggerOtpSend = async (targetEmail: string, targetName: string, userId?: string) => {
+  const triggerOtpSend = async (
+    targetEmail: string,
+    targetName: string,
+    userId?: string,
+    passwordForAutoLogin?: string,
+  ) => {
+    setQueuedGraceNotice(null);
+    setQueuedRedirectTo(null);
     const res = await fetch("/api/auth/send-otp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -143,6 +152,45 @@ export default function SignInForm({
       }),
     });
     const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error ?? "Could not send verification code.");
+    }
+
+    if (data.sent_via === "queued_grace") {
+      const targetDest =
+        data.redirect_to || (nationality === "UG" ? "/ug/grade-entry" : "/global");
+      setQueuedGraceNotice(
+        data.message ??
+          "You're signed in! Our email service reached its daily limit, so a verification link will be sent to your email tomorrow and will remain valid for 24 hours after it is sent.",
+      );
+      setQueuedRedirectTo(targetDest);
+      setDigits(Array(codeLength).fill(""));
+      setOtpPhase("checking");
+      setView("otp");
+
+      // Establish session in parallel with the verification animation
+      const loginPromise = (async () => {
+        if (passwordForAutoLogin) {
+          await signInWithEmail({
+            email: targetEmail,
+            password: passwordForAutoLogin,
+          });
+        } else if (data.auto_login_token_hash) {
+          await createBrowserSupabaseClient().auth.verifyOtp({
+            token_hash: data.auto_login_token_hash,
+            type: "magiclink",
+          });
+        }
+      })();
+
+      await Promise.all([
+        loginPromise,
+        new Promise((resolve) => setTimeout(resolve, 1400)),
+      ]);
+      setOtpPhase("verified");
+      return;
+    }
+
     if (data?.dev_code) {
       setDevCodeHint(data.dev_code);
     }
@@ -243,7 +291,12 @@ export default function SignInForm({
         }
 
         setCreatedUserId(signUpResult.user_id ?? "");
-        await triggerOtpSend(normalizedEmail, fullName.trim(), signUpResult.user_id);
+        await triggerOtpSend(
+          normalizedEmail,
+          fullName.trim(),
+          signUpResult.user_id,
+          password,
+        );
         return;
       }
 
@@ -257,17 +310,22 @@ export default function SignInForm({
       const { data: profile, error: profileError } =
         await createBrowserSupabaseClient()
           .from("profiles")
-          .select("role, email_verified, full_name")
+          .select("role, email_verified, verification_status, full_name")
           .eq("id", data.user.id)
           .single();
       if (profileError) throw profileError;
 
-      if (!profile.email_verified) {
+      const hasVerifiedOrGrace =
+        Boolean(profile.email_verified) ||
+        profile.verification_status === "queued_grace";
+
+      if (!hasVerifiedOrGrace) {
         await createBrowserSupabaseClient().auth.signOut();
         await triggerOtpSend(
           normalizedEmail,
           profile.full_name || "Student",
           data.user.id,
+          password,
         );
         return;
       }
@@ -584,7 +642,14 @@ export default function SignInForm({
                     {!isSignUp && email.includes("@") && (
                       <button
                         type="button"
-                        onClick={() => void triggerOtpSend(email.trim().toLowerCase(), "Student")}
+                        onClick={() =>
+                          void triggerOtpSend(
+                            email.trim().toLowerCase(),
+                            "Student",
+                            undefined,
+                            password || undefined,
+                          )
+                        }
                         className="text-xs font-semibold text-emerald hover:underline"
                       >
                         Verify with OTP
@@ -623,37 +688,39 @@ export default function SignInForm({
                 </button>
               </form>
 
-              {!isSignUp && (
-                <div className="mt-5">
-                  <div className="relative mb-4 flex items-center gap-3">
-                    <hr className="flex-1 border-border" />
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      Or continue with
-                    </span>
-                    <hr className="flex-1 border-border" />
-                  </div>
-                  <div className={`grid gap-2.5 ${isWebAuthnSupported() ? "grid-cols-2" : "grid-cols-1"}`}>
+              <div className="mt-5">
+                <div className="relative mb-4 flex items-center gap-3">
+                  <hr className="flex-1 border-border" />
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    Or continue with
+                  </span>
+                  <hr className="flex-1 border-border" />
+                </div>
+                <div
+                  className={`grid gap-2.5 ${
+                    !isSignUp && isWebAuthnSupported() ? "grid-cols-2" : "grid-cols-1"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={handleGoogle}
+                    disabled={loading || passkeyBusy}
+                    className="interactive-press flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-background py-2.5 text-sm font-semibold text-foreground hover:bg-muted/50 disabled:opacity-60"
+                  >
+                    Google
+                  </button>
+                  {!isSignUp && isWebAuthnSupported() && (
                     <button
                       type="button"
-                      onClick={handleGoogle}
+                      onClick={() => void handlePasskeySignIn()}
                       disabled={loading || passkeyBusy}
-                      className="interactive-press flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-background py-2.5 text-sm font-semibold text-foreground hover:bg-muted/50 disabled:opacity-60"
+                      className="interactive-press flex w-full items-center justify-center gap-2 rounded-xl border border-emerald/35 bg-emerald/10 py-2.5 text-sm font-semibold text-emerald hover:bg-emerald/15 disabled:opacity-60"
                     >
-                      Google
+                      {passkeyBusy ? "Checking…" : "Passkey"}
                     </button>
-                    {isWebAuthnSupported() && (
-                      <button
-                        type="button"
-                        onClick={() => void handlePasskeySignIn()}
-                        disabled={loading || passkeyBusy}
-                        className="interactive-press flex w-full items-center justify-center gap-2 rounded-xl border border-emerald/35 bg-emerald/10 py-2.5 text-sm font-semibold text-emerald hover:bg-emerald/15 disabled:opacity-60"
-                      >
-                        {passkeyBusy ? "Checking…" : "Passkey"}
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
           )}
 
@@ -662,8 +729,20 @@ export default function SignInForm({
               {otpPhase === "verified" ? (
                 <VerifiedBadge
                   primaryColor={primaryColor}
+                  title={queuedGraceNotice ? "You're signed in" : "You're verified"}
+                  subtitle={
+                    queuedGraceNotice
+                      ? "Your verification email has been queued for tomorrow."
+                      : "Your email is confirmed."
+                  }
+                  notice={queuedGraceNotice}
+                  buttonLabel={
+                    queuedGraceNotice ? "Continue to dashboard" : "Back to log in"
+                  }
                   onBackToLogin={() => {
-                    if (isSignUp && isWebAuthnSupported()) {
+                    if (queuedGraceNotice && queuedRedirectTo) {
+                      router.replace(queuedRedirectTo);
+                    } else if (isSignUp && isWebAuthnSupported()) {
                       setView("passkey_setup");
                     } else {
                       setView("auth");

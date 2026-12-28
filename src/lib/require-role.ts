@@ -69,13 +69,16 @@ export async function requireRole(requiredRole: Role) {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role, email_verified")
+    .select("role, email_verified, verification_status")
     .eq("id", user.id)
     .single();
 
   if (profileError) throw profileError;
   if (!profile) throw new Error("Authenticated user has no Skulpply profile.");
-  if (!profile.email_verified) redirect("/auth/sign-in?verify=1");
+  const hasAccess =
+    Boolean(profile.email_verified) ||
+    profile.verification_status === "queued_grace";
+  if (!hasAccess) redirect("/auth/sign-in?verify=1");
   // Admins can preview any student workspace (/ug/* and /global/*)
   if (profile.role !== requiredRole && profile.role !== "admin") {
     if (isRole(profile.role)) {

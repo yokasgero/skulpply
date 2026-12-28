@@ -3,11 +3,19 @@
 interface VerifiedBadgeProps {
   primaryColor: string;
   onBackToLogin: () => void;
+  title?: string;
+  subtitle?: string;
+  notice?: string | null;
+  buttonLabel?: string;
 }
 
 export default function VerifiedBadge({
   primaryColor,
   onBackToLogin,
+  title = "You're verified",
+  subtitle = "Your email is confirmed.",
+  notice = null,
+  buttonLabel = "Back to log in",
 }: VerifiedBadgeProps) {
   return (
     <div className="flex flex-col items-center py-4 text-center">
@@ -45,11 +53,22 @@ export default function VerifiedBadge({
       </div>
 
       <h3 className="mt-5 text-2xl font-bold text-foreground">
-        You&apos;re verified
+        {title}
       </h3>
       <p className="mt-1.5 text-sm text-muted-foreground">
-        Your email is confirmed.
+        {subtitle}
       </p>
+
+      {notice && (
+        <div
+          style={{
+            animation: "status-enter 420ms cubic-bezier(0.22, 1.28, 0.36, 1) 160ms both",
+          }}
+          className="mt-4 rounded-xl border border-emerald/30 bg-emerald/10 px-4 py-3 text-left text-xs leading-5 text-foreground"
+        >
+          {notice}
+        </div>
+      )}
 
       <button
         type="button"
@@ -60,7 +79,7 @@ export default function VerifiedBadge({
         }}
         className="interactive-press mt-7 w-full rounded-full py-3 text-sm font-bold text-white shadow-lg hover:opacity-95"
       >
-        Back to log in
+        {buttonLabel}
       </button>
     </div>
   );
