@@ -84,7 +84,12 @@ export default function SignInForm({
   const [queuedGraceNotice, setQueuedGraceNotice] = useState<string | null>(null);
   const [queuedRedirectTo, setQueuedRedirectTo] = useState<string | null>(null);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [webAuthnReady, setWebAuthnReady] = useState(false);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+
+  useEffect(() => {
+    setWebAuthnReady(isWebAuthnSupported());
+  }, []);
 
   useEffect(() => {
     setIsSignUp(pathname.includes("sign-up"));
@@ -763,7 +768,7 @@ export default function SignInForm({
                 </div>
                 <div
                   className={`grid gap-2.5 ${
-                    !isSignUp && isWebAuthnSupported() ? "grid-cols-2" : "grid-cols-1"
+                    !isSignUp && webAuthnReady ? "grid-cols-2" : "grid-cols-1"
                   }`}
                 >
                   <button
@@ -774,7 +779,7 @@ export default function SignInForm({
                   >
                     Google
                   </button>
-                  {!isSignUp && isWebAuthnSupported() && (
+                  {!isSignUp && webAuthnReady && (
                     <button
                       type="button"
                       onClick={() => void handlePasskeySignIn()}
@@ -803,7 +808,7 @@ export default function SignInForm({
                   notice={queuedGraceNotice}
                   buttonLabel={
                     queuedGraceNotice || queuedRedirectTo
-                      ? isSignUp && isWebAuthnSupported() && !queuedGraceNotice
+                      ? isSignUp && webAuthnReady && !queuedGraceNotice
                         ? "Continue"
                         : "Continue to dashboard"
                       : "Back to log in"
@@ -811,7 +816,7 @@ export default function SignInForm({
                   onBackToLogin={() => {
                     if (queuedGraceNotice && queuedRedirectTo) {
                       router.replace(queuedRedirectTo);
-                    } else if (isSignUp && isWebAuthnSupported()) {
+                    } else if (isSignUp && webAuthnReady) {
                       setView("passkey_setup");
                     } else if (queuedRedirectTo) {
                       router.replace(queuedRedirectTo);
