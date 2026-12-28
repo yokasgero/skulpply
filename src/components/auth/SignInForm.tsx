@@ -225,6 +225,24 @@ export default function SignInForm({
       });
       const result = await res.json().catch(() => ({ verified: false }));
       if (res.ok && result.verified) {
+        if (email && password) {
+          const { data: loginData } = await signInWithEmail({
+            email: email.trim().toLowerCase(),
+            password,
+          });
+          let dest = nationality === "UG" ? "/ug/grade-entry" : "/global";
+          if (loginData?.user) {
+            const { data: prof } = await createBrowserSupabaseClient()
+              .from("profiles")
+              .select("role")
+              .eq("id", loginData.user.id)
+              .maybeSingle();
+            if (prof?.role && isRole(prof.role)) {
+              dest = DASHBOARD_BY_ROLE[prof.role];
+            }
+          }
+          setQueuedRedirectTo(dest);
+        }
         setOtpPhase("verified");
       } else {
         setOtpPhase("error");
@@ -421,6 +439,14 @@ export default function SignInForm({
   const handleSkipPasskey = () => {
     if (typeof window !== "undefined") {
       localStorage.setItem(PASSKEY_SKIPPED_KEY, String(Date.now()));
+    }
+    if (queuedRedirectTo) {
+      router.replace(queuedRedirectTo);
+      return;
+    }
+    if (email && password) {
+      router.replace(nationality === "UG" ? "/ug/grade-entry" : "/global");
+      return;
     }
     setMessage("Email verified! You can sign in now and set up a Passkey anytime.");
     setView("auth");
@@ -764,7 +790,7 @@ export default function SignInForm({
           )}
 
           {view === "otp" && (
-            <div className="page-transition text-center">
+            <div key={otpPhase} className="page-transition text-center">
               {otpPhase === "verified" ? (
                 <VerifiedBadge
                   primaryColor={primaryColor}
@@ -776,13 +802,19 @@ export default function SignInForm({
                   }
                   notice={queuedGraceNotice}
                   buttonLabel={
-                    queuedGraceNotice ? "Continue to dashboard" : "Back to log in"
+                    queuedGraceNotice || queuedRedirectTo
+                      ? isSignUp && isWebAuthnSupported() && !queuedGraceNotice
+                        ? "Continue"
+                        : "Continue to dashboard"
+                      : "Back to log in"
                   }
                   onBackToLogin={() => {
                     if (queuedGraceNotice && queuedRedirectTo) {
                       router.replace(queuedRedirectTo);
                     } else if (isSignUp && isWebAuthnSupported()) {
                       setView("passkey_setup");
+                    } else if (queuedRedirectTo) {
+                      router.replace(queuedRedirectTo);
                     } else {
                       setView("auth");
                       switchMode(false);
@@ -813,6 +845,7 @@ export default function SignInForm({
                     <MorphingPinwheelLoader
                       codeLength={codeLength}
                       primaryColor={primaryColor}
+                      logo={logo}
                     />
                   ) : (
                     <div className="mt-6 flex justify-center gap-2">
