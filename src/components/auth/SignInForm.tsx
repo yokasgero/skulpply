@@ -342,6 +342,34 @@ export default function SignInForm({
     }
   };
 
+  const handleForgotPassword = async () => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !normalizedEmail.includes("@")) {
+      setError("Enter your email address first to reset your password.");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    setMessage("");
+    try {
+      const { error: resetError } =
+        await createBrowserSupabaseClient().auth.resetPasswordForEmail(
+          normalizedEmail,
+          {
+            redirectTo: `${window.location.origin}/auth/callback?type=recovery`,
+          },
+        );
+      if (resetError) throw resetError;
+      setMessage("Password reset link sent! Check your email.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not send password reset email.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleGoogle = async () => {
     setLoading(true);
     setError("");
@@ -639,21 +667,32 @@ export default function SignInForm({
                     <label htmlFor="password" className="block text-xs font-semibold text-foreground">
                       Password
                     </label>
-                    {!isSignUp && email.includes("@") && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void triggerOtpSend(
-                            email.trim().toLowerCase(),
-                            "Student",
-                            undefined,
-                            password || undefined,
-                          )
-                        }
-                        className="text-xs font-semibold text-emerald hover:underline"
-                      >
-                        Verify with OTP
-                      </button>
+                    {!isSignUp && (
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => void handleForgotPassword()}
+                          className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+                        >
+                          Forgot password?
+                        </button>
+                        {email.includes("@") && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void triggerOtpSend(
+                                email.trim().toLowerCase(),
+                                "Student",
+                                undefined,
+                                password || undefined,
+                              )
+                            }
+                            className="text-xs font-semibold text-emerald hover:underline"
+                          >
+                            Verify with OTP
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                   <input
