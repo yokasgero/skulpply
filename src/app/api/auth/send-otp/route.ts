@@ -114,7 +114,7 @@ export async function POST(req: Request) {
           ? "/admin"
           : role === "intl_student"
             ? "/global"
-            : "/ug/grade-entry";
+            : "/ug/course-matches";
 
       return NextResponse.json({
         ok: true,

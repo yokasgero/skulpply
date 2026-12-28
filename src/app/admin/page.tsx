@@ -344,14 +344,14 @@ export default function AdminDashboardPage() {
         </header>
         {!workspace?.pending_opportunities.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-xs">
+            <table className="w-full text-left text-xs">
               <thead className="bg-background text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">University &amp; Document</th>
-                  <th className="px-4 py-3 font-semibold">Scraped Date</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">Source</th>
-                  <th className="px-4 py-3 font-semibold">Actions</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">University &amp; Document</th>
+                  <th className="hidden px-3 py-3 font-semibold sm:table-cell sm:px-4">Scraped Date</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Status</th>
+                  <th className="hidden px-3 py-3 font-semibold md:table-cell md:px-4">Source</th>
+                  <th className="px-3 py-3 text-right font-semibold sm:px-4">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -362,21 +362,21 @@ export default function AdminDashboardPage() {
                   ["Uganda Christian University", "UCU_Fees_Structure_2026.pdf", "3 days ago"],
                 ].map(([uni, doc, date]) => (
                   <tr key={doc} className="border-t border-border">
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 sm:px-4">
                       <p className="font-semibold text-foreground">{uni}</p>
-                      <p className="font-mono text-[11px] text-muted-foreground">{doc}</p>
+                      <p className="break-all font-mono text-[11px] text-muted-foreground">{doc}</p>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">{date}</td>
-                    <td className="px-4 py-3">
+                    <td className="hidden px-3 py-3 text-muted-foreground sm:table-cell sm:px-4">{date}</td>
+                    <td className="whitespace-nowrap px-3 py-3 sm:px-4">
                       <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-800">
                         Pending Review
                       </span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="hidden whitespace-nowrap px-3 py-3 md:table-cell md:px-4">
                       <span className="font-semibold text-emerald">View PDF</span>
                     </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded-lg bg-emerald/15 px-3 py-1 font-bold text-emerald">
+                    <td className="whitespace-nowrap px-3 py-3 text-right sm:px-4">
+                      <span className="inline-block rounded-lg bg-emerald/15 px-3 py-1 font-bold text-emerald">
                         Preview
                       </span>
                     </td>

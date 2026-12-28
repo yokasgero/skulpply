@@ -38,7 +38,7 @@ function isRole(value: unknown): value is Role {
 }
 
 const DASHBOARD_BY_ROLE: Record<Role, string> = {
-  ug_student: "/ug/grade-entry",
+  ug_student: "/ug/course-matches",
   intl_student: "/global",
   admin: "/admin",
 };

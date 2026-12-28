@@ -97,6 +97,6 @@ export async function GET(req: Request) {
       ? "/admin"
       : profile.role === "intl_student"
         ? "/global"
-        : "/ug/grade-entry";
+        : "/ug/course-matches";
   return NextResponse.redirect(new URL(destination, requestUrl.origin));
 }

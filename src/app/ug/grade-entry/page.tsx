@@ -1,5 +1,5 @@
-import GradeEntryForm from "@/components/ug/GradeEntryForm";
+import { redirect } from "next/navigation";
 
 export default function GradeEntryPage() {
-  return <GradeEntryForm />;
+  redirect("/ug/course-matches");
 }

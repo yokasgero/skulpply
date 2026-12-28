@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const AWARD_TYPES = ["Degree", "Diploma", "HEC", "Certificate"] as const;
 type AwardType = (typeof AWARD_TYPES)[number];
@@ -153,6 +152,21 @@ export default function CourseMatchesPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<MatchesPayload | null>(null);
 
+  const fetchMatches = useCallback(() => {
+    return fetch("/api/ug/matches")
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as MatchesPayload;
+      })
+      .then((payload) => {
+        if (payload) setData(payload);
+      })
+      .catch(() => {})
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetch("/api/ug/matches")
@@ -167,10 +181,17 @@ export default function CourseMatchesPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
+
+    const onUpdated = () => {
+      setLoading(true);
+      void fetchMatches();
+    };
+    window.addEventListener("skulpply:grades-updated", onUpdated);
     return () => {
       active = false;
+      window.removeEventListener("skulpply:grades-updated", onUpdated);
     };
-  }, []);
+  }, [fetchMatches]);
 
   const hasLiveMatches = Boolean(data?.matches && data.matches.length > 0);
   const sourceMatches = hasLiveMatches ? data!.matches : PREVIEW_MATCHES;
@@ -275,12 +296,13 @@ export default function CourseMatchesPage() {
                 {publicTotal} Public · {privateTotal} Private
               </p>
             </div>
-            <Link
-              href="/ug/grade-entry"
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event("skulpply:open-grade-entry"))}
               className="interactive-press rounded-xl bg-white/15 px-4 py-2 text-xs font-bold text-white hover:bg-white/25"
             >
               Edit Grades
-            </Link>
+            </button>
           </div>
         </div>
       </section>
@@ -366,9 +388,13 @@ export default function CourseMatchesPage() {
                 : "Matched by minimum entry requirements and relevant A-Level subjects."}
             </p>
           </div>
-          <Link href="/ug/grade-entry" className="text-xs font-semibold text-emerald hover:underline">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("skulpply:open-grade-entry"))}
+            className="text-xs font-semibold text-emerald hover:underline"
+          >
             Review grades →
-          </Link>
+          </button>
         </div>
 
         {loading ? (

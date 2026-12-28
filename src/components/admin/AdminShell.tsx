@@ -65,7 +65,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {children}
           </div>
         </main>
-        <nav aria-label="Admin dashboard sections" className="fixed inset-x-0 bottom-0 z-30 flex gap-2 overflow-x-auto border-t border-border bg-card/95 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,42,74,0.07)] backdrop-blur-xl md:hidden">
+        <nav aria-label="Admin dashboard sections" className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-30 flex gap-2 overflow-x-auto border-t border-border bg-card/95 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,42,74,0.07)] backdrop-blur-xl md:hidden">
           {SECTIONS.map((section) => (
             <Link key={section.id} href={`${pathname}#${section.id}`} className="shrink-0 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground">
               {section.label}

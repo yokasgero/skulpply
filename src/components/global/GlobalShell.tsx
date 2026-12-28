@@ -79,7 +79,7 @@ export default function GlobalLayout({ children }: { children: React.ReactNode }
         </main>
         <nav
           aria-label="International student pages"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-card/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(15,42,74,0.07)] backdrop-blur-xl md:hidden"
+          className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-card/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(15,42,74,0.07)] backdrop-blur-xl md:hidden"
         >
           {TABS.map((tab) => {
             const active = pathname === tab.path;

@@ -61,7 +61,7 @@ export async function authenticateWithPasskey() {
       ? "/admin"
       : profile?.role === "intl_student"
         ? "/global"
-        : "/ug/grade-entry";
+        : "/ug/course-matches";
 
   return { ok: true, authenticated: true, redirectTo };
 }

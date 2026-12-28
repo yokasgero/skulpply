@@ -17,7 +17,7 @@ import MorphingPinwheelLoader from "./MorphingPinwheelLoader";
 import VerifiedBadge from "./VerifiedBadge";
 
 const DASHBOARD_BY_ROLE: Record<Role, string> = {
-  ug_student: "/ug/grade-entry",
+  ug_student: "/ug/course-matches",
   intl_student: "/global",
   admin: "/admin",
 };
@@ -163,7 +163,7 @@ export default function SignInForm({
 
     if (data.sent_via === "queued_grace") {
       const targetDest =
-        data.redirect_to || (nationality === "UG" ? "/ug/grade-entry" : "/global");
+        data.redirect_to || (nationality === "UG" ? "/ug/course-matches" : "/global");
       setQueuedGraceNotice(
         data.message ??
           "You're signed in! Our email service reached its daily limit, so a verification link will be sent to your email tomorrow and will remain valid for 24 hours after it is sent.",
@@ -235,7 +235,7 @@ export default function SignInForm({
             email: email.trim().toLowerCase(),
             password,
           });
-          let dest = nationality === "UG" ? "/ug/grade-entry" : "/global";
+          let dest = nationality === "UG" ? "/ug/course-matches" : "/global";
           if (loginData?.user) {
             const { data: prof } = await createBrowserSupabaseClient()
               .from("profiles")
@@ -412,7 +412,7 @@ export default function SignInForm({
     try {
       const result = await authenticateWithPasskey();
       setMessage("Passkey verified! Redirecting to your portal…");
-      router.replace(result.redirectTo ?? "/ug/grade-entry");
+      router.replace(result.redirectTo ?? "/ug/course-matches");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey sign-in failed.");
     } finally {
@@ -433,7 +433,7 @@ export default function SignInForm({
       }
       await registerPasskeyForUser();
       setMessage("Passkey saved! Redirecting to your portal…");
-      router.replace(nationality === "UG" ? "/ug/grade-entry" : "/global");
+      router.replace(nationality === "UG" ? "/ug/course-matches" : "/global");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not set up Passkey.");
     } finally {
@@ -450,7 +450,7 @@ export default function SignInForm({
       return;
     }
     if (email && password) {
-      router.replace(nationality === "UG" ? "/ug/grade-entry" : "/global");
+      router.replace(nationality === "UG" ? "/ug/course-matches" : "/global");
       return;
     }
     setMessage("Email verified! You can sign in now and set up a Passkey anytime.");

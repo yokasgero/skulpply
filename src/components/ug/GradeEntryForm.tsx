@@ -36,7 +36,13 @@ interface FormErrors {
 
 /** -------- Component -------- */
 
-export default function GradeEntryForm() {
+export default function GradeEntryForm({
+  onCompleted,
+  isModal = false,
+}: {
+  onCompleted?: () => void;
+  isModal?: boolean;
+} = {}) {
   const [lockState, setLockState] = useState<
     "draft" | "submitted" | "locked" | "unlock_requested" | "admin_unlocked"
   >("draft");
@@ -255,6 +261,7 @@ export default function GradeEntryForm() {
       if (!response.ok) throw new Error(result.error ?? "Could not save grades.");
       setLockState(result.grade.lock_state);
       setSuccessMessage("Your draft grades have been saved to your account.");
+      onCompleted?.();
     } catch (saveError) {
       setErrorMessage(
         saveError instanceof Error ? saveError.message : "Could not save grades.",
@@ -262,7 +269,7 @@ export default function GradeEntryForm() {
     } finally {
       setSaving(false);
     }
-  }, [form, validate]);
+  }, [form, validate, onCompleted]);
 
   const fieldValue = useCallback(
     (record: Record<string, string>, subject: string) =>
@@ -282,7 +289,7 @@ export default function GradeEntryForm() {
   /** -------- Render -------- */
 
   return (
-    <div className="space-y-8">
+    <div className={isModal ? "space-y-6" : "space-y-8"}>
       {/* Header */}
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald">

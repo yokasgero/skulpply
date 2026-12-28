@@ -383,6 +383,37 @@ textarea:focus {
   }
 }
 
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.modal-transition {
+  animation: modal-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .mobile-bottom-nav {
+    padding-top: 0.25rem !important;
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom)) !important;
+  }
+
+  .landscape-modal-body {
+    max-height: 64dvh !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

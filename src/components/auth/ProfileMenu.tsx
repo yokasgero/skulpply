@@ -17,7 +17,6 @@ type AccountUser = {
 
 const WORKSPACE_LINKS: Record<string, Array<{ label: string; href: string }>> = {
   ug_student: [
-    { label: "Grade entry", href: "/ug/grade-entry" },
     { label: "Course matches", href: "/ug/course-matches" },
     { label: "Verified basket", href: "/ug/verified-basket" },
     { label: "Request grade edit", href: "/ug/request-edit" },
@@ -252,14 +251,14 @@ export default function ProfileMenu() {
           </nav>
         )}
 
-        {(role === "admin" || (process.env.NODE_ENV === "development" && !isAuthRoute && !isLandingRoute)) && (
+        {role === "admin" && (
           <nav
-            aria-label={role === "admin" ? "Admin Profile Preview Switcher" : "Dev Profile Switcher"}
+            aria-label="Admin Profile Preview Switcher"
             className="hidden items-center gap-1 rounded-full border border-border bg-background p-0.5 md:inline-flex"
           >
             {[
               { label: "Admin", href: "/admin", active: pathname.startsWith("/admin") },
-              { label: "Uganda Student", href: "/ug/grade-entry", active: pathname.startsWith("/ug") },
+              { label: "Uganda Student", href: "/ug/course-matches", active: pathname.startsWith("/ug") },
               { label: "International", href: "/global", active: pathname.startsWith("/global") },
             ].map((item) => (
               <Link
