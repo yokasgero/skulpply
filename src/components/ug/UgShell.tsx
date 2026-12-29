@@ -188,23 +188,23 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="grade-onboarding-title"
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/75 p-3 pt-14 backdrop-blur-md sm:p-6 sm:pt-20"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 backdrop-blur-md sm:p-6"
         >
-          <div className="modal-transition w-full max-w-4xl overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
+          <div className="modal-transition my-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl sm:max-h-[calc(100dvh-3rem)]">
             <div
-              className="flex items-center justify-between gap-4 px-6 py-5 text-white"
+              className="flex shrink-0 items-center justify-between gap-4 px-5 py-4 text-white sm:px-6 sm:py-5"
               style={{
                 background:
                   "linear-gradient(135deg, #070D19 0%, #0F2A4A 54%, #0D6A5B 100%)",
               }}
             >
-              <div>
+              <div className="min-w-0">
                 <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-300">
                   {mustEnterGrades
                     ? "Required Step · Complete Your Profile"
                     : "Update Your Grades"}
                 </p>
-                <h2 id="grade-onboarding-title" className="mt-1 text-xl font-bold">
+                <h2 id="grade-onboarding-title" className="mt-1 text-lg font-bold sm:text-xl">
                   Enter Your O-Level &amp; A-Level Grades
                 </h2>
                 <p className="mt-1 text-xs text-white/75">
@@ -217,13 +217,13 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={() => setManualOpen(false)}
-                  className="rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
+                  className="shrink-0 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25"
                 >
                   Close
                 </button>
               )}
             </div>
-            <div className="landscape-modal-body max-h-[75dvh] overflow-y-auto p-4 sm:p-6">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
               <GradeEntryForm
                 isModal
                 onCompleted={() => {

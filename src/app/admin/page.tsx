@@ -387,26 +387,26 @@ export default function AdminDashboardPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-xs">
+            <table className="w-full text-left text-xs">
               <thead className="bg-background text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Title &amp; Provider</th>
-                  <th className="px-4 py-3 font-semibold">Type</th>
-                  <th className="px-4 py-3 font-semibold">Domain</th>
-                  <th className="px-4 py-3 font-semibold">Source</th>
-                  <th className="px-4 py-3 font-semibold">Actions</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Title &amp; Provider</th>
+                  <th className="hidden px-3 py-3 font-semibold sm:table-cell sm:px-4">Type</th>
+                  <th className="hidden px-3 py-3 font-semibold md:table-cell md:px-4">Domain</th>
+                  <th className="hidden px-3 py-3 font-semibold sm:table-cell sm:px-4">Source</th>
+                  <th className="px-3 py-3 text-right font-semibold sm:px-4">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {workspace.pending_opportunities.map((opp) => (
                   <tr key={opp.id} className="border-t border-border">
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 sm:px-4">
                       <p className="font-semibold text-foreground">{opp.title}</p>
                       <p className="text-muted-foreground">{opp.provider}</p>
                     </td>
-                    <td className="px-4 py-3 capitalize">{opp.type}</td>
-                    <td className="px-4 py-3 font-mono">{opp.official_domain}</td>
-                    <td className="px-4 py-3">
+                    <td className="hidden px-3 py-3 capitalize sm:table-cell sm:px-4">{opp.type}</td>
+                    <td className="hidden break-all px-3 py-3 font-mono md:table-cell md:px-4">{opp.official_domain}</td>
+                    <td className="hidden whitespace-nowrap px-3 py-3 sm:table-cell sm:px-4">
                       <a
                         href={opp.apply_url}
                         target="_blank"
@@ -416,8 +416,8 @@ export default function AdminDashboardPage() {
                         View Source ↗
                       </a>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex gap-2">
+                    <td className="whitespace-nowrap px-3 py-3 text-right sm:px-4">
+                      <div className="inline-flex gap-2">
                         <button
                           type="button"
                           disabled={busy === opp.id}
@@ -478,13 +478,13 @@ export default function AdminDashboardPage() {
             />
           </div>
           <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full min-w-[560px] text-left text-xs">
+            <table className="w-full text-left text-xs">
               <thead className="bg-background text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Institution</th>
-                  <th className="px-4 py-3 font-semibold">NCHE code</th>
-                  <th className="px-4 py-3 font-semibold">District</th>
-                  <th className="px-4 py-3 font-semibold">Type</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Institution</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">NCHE code</th>
+                  <th className="hidden px-3 py-3 font-semibold sm:table-cell sm:px-4">District</th>
+                  <th className="px-3 py-3 text-right font-semibold sm:px-4">Type</th>
                 </tr>
               </thead>
               <tbody>
@@ -496,10 +496,10 @@ export default function AdminDashboardPage() {
                   )
                   .map((u) => (
                     <tr key={u.id} className="border-t border-border">
-                      <td className="px-4 py-3 font-medium text-deep-navy">{u.name}</td>
-                      <td className="px-4 py-3 font-mono text-muted-foreground">{u.nche_code ?? "—"}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{u.district ?? "—"}</td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3 font-medium text-deep-navy sm:px-4">{u.name}</td>
+                      <td className="whitespace-nowrap px-3 py-3 font-mono text-muted-foreground sm:px-4">{u.nche_code ?? "—"}</td>
+                      <td className="hidden px-3 py-3 text-muted-foreground sm:table-cell sm:px-4">{u.district ?? "—"}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right sm:px-4">
                         <span className="rounded-full bg-emerald/10 px-2 py-1 font-semibold capitalize text-emerald-800">
                           {u.type}
                         </span>
@@ -525,24 +525,24 @@ export default function AdminDashboardPage() {
           <p className="p-6 text-sm text-muted-foreground">No opportunities stored yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-xs">
+            <table className="w-full text-left text-xs">
               <thead className="bg-background text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Title</th>
-                  <th className="px-4 py-3 font-semibold">Type</th>
-                  <th className="px-4 py-3 font-semibold">Countries</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">Action</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Title</th>
+                  <th className="hidden px-3 py-3 font-semibold sm:table-cell sm:px-4">Type</th>
+                  <th className="hidden px-3 py-3 font-semibold md:table-cell md:px-4">Countries</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Status</th>
+                  <th className="px-3 py-3 text-right font-semibold sm:px-4">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {workspace.opportunities.slice(0, 20).map((opp) => (
                   <tr key={opp.id} className="border-t border-border">
-                    <td className="px-4 py-3 font-medium text-foreground">{opp.title}</td>
-                    <td className="px-4 py-3 capitalize">{opp.type}</td>
-                    <td className="px-4 py-3">{opp.eligible_countries.join(", ") || "—"}</td>
-                    <td className="px-4 py-3 capitalize">{opp.status}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 font-medium text-foreground sm:px-4">{opp.title}</td>
+                    <td className="hidden px-3 py-3 capitalize sm:table-cell sm:px-4">{opp.type}</td>
+                    <td className="hidden px-3 py-3 md:table-cell md:px-4">{opp.eligible_countries.join(", ") || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-3 capitalize sm:px-4">{opp.status}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right sm:px-4">
                       {opp.status !== "archived" ? (
                         <button
                           type="button"
@@ -652,26 +652,26 @@ export default function AdminDashboardPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] text-left text-xs">
+            <table className="w-full text-left text-xs">
               <thead className="bg-background text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Curriculum</th>
-                  <th className="px-4 py-3 font-semibold">Level</th>
-                  <th className="px-4 py-3 font-semibold">Grade</th>
-                  <th className="px-4 py-3 font-semibold">Weight / Bonus</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Curriculum</th>
+                  <th className="hidden px-3 py-3 font-semibold sm:table-cell sm:px-4">Level</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Grade</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Weight / Bonus</th>
+                  <th className="px-3 py-3 text-right font-semibold sm:px-4">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {workspace.weighting_rules.map((rule) => (
                   <tr key={rule.id} className="border-t border-border">
-                    <td className="px-4 py-2.5 uppercase font-semibold">{rule.curriculum_type}</td>
-                    <td className="px-4 py-2.5 capitalize">{rule.level}</td>
-                    <td className="px-4 py-2.5 font-mono">{rule.grade_code}</td>
-                    <td className="px-4 py-2.5 tabular-nums">
+                    <td className="px-3 py-2.5 font-semibold uppercase sm:px-4">{rule.curriculum_type}</td>
+                    <td className="hidden px-3 py-2.5 capitalize sm:table-cell sm:px-4">{rule.level}</td>
+                    <td className="px-3 py-2.5 font-mono sm:px-4">{rule.grade_code}</td>
+                    <td className="px-3 py-2.5 tabular-nums sm:px-4">
                       {rule.level === "bonus" ? `+${rule.female_bonus}` : rule.weight_value}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right sm:px-4">
                       <button
                         type="button"
                         disabled={busy === rule.id}
@@ -831,23 +831,26 @@ export default function AdminDashboardPage() {
           <p className="p-6 text-sm text-muted-foreground">No payment records found.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-xs">
+            <table className="w-full text-left text-xs">
               <thead className="bg-background text-muted-foreground">
                 <tr>
-                  {["Date", "Purpose", "Rail", "Amount", "Status", "Reference"].map((title) => (
-                    <th key={title} className="px-4 py-3 font-semibold">{title}</th>
-                  ))}
+                  <th className="px-3 py-3 font-semibold sm:px-4">Date</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Purpose</th>
+                  <th className="hidden px-3 py-3 font-semibold sm:table-cell sm:px-4">Rail</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Amount</th>
+                  <th className="px-3 py-3 font-semibold sm:px-4">Status</th>
+                  <th className="hidden px-3 py-3 font-semibold md:table-cell md:px-4">Reference</th>
                 </tr>
               </thead>
               <tbody>
                 {data.payments.map((payment) => (
                   <tr key={payment.id} className="border-t border-border">
-                    <td className="px-4 py-3">{new Date(payment.created_at).toLocaleDateString()}</td>
-                    <td className="px-4 py-3">{payment.purpose}</td>
-                    <td className="px-4 py-3">{payment.rail}</td>
-                    <td className="px-4 py-3 tabular-nums">{payment.currency} {payment.amount}</td>
-                    <td className="px-4 py-3">{payment.status}</td>
-                    <td className="px-4 py-3 font-mono">{payment.external_ref}</td>
+                    <td className="whitespace-nowrap px-3 py-3 sm:px-4">{new Date(payment.created_at).toLocaleDateString()}</td>
+                    <td className="px-3 py-3 sm:px-4">{payment.purpose}</td>
+                    <td className="hidden px-3 py-3 sm:table-cell sm:px-4">{payment.rail}</td>
+                    <td className="whitespace-nowrap px-3 py-3 tabular-nums sm:px-4">{payment.currency} {payment.amount}</td>
+                    <td className="whitespace-nowrap px-3 py-3 sm:px-4">{payment.status}</td>
+                    <td className="hidden break-all px-3 py-3 font-mono md:table-cell md:px-4">{payment.external_ref}</td>
                   </tr>
                 ))}
               </tbody>

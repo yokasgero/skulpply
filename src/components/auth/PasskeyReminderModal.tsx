@@ -64,9 +64,9 @@ export default function PasskeyReminderModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="passkey-reminder-title"
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm"
     >
-      <div className="origin-modal w-full max-w-sm rounded-3xl border border-border bg-card p-6 text-foreground shadow-2xl">
+      <div className="modal-transition my-auto max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-3xl border border-border bg-card p-6 text-foreground shadow-2xl">
         <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald/15 text-xl text-emerald">
           🔑
         </div>
