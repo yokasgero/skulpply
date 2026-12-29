@@ -106,6 +106,11 @@ export default function AdminDashboardPage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const [universitySearch, setUniversitySearch] = useState("");
+  const [scraperPreview, setScraperPreview] = useState<{
+    university: string;
+    document: string;
+    date: string;
+  } | null>(null);
   const [newCountryCode, setNewCountryCode] = useState("");
   const [newCountryName, setNewCountryName] = useState("");
   const [newDialCode, setNewDialCode] = useState("+");
@@ -280,14 +285,32 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald">Operations</p>
-        <h2 className="mt-1 text-2xl font-bold text-deep-navy sm:text-3xl">
-          Admin &amp; Verification Dashboard
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Manage AI-extracted university data, verification pipelines, flagged links, rules config, and student unlocks.
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald">Operations</p>
+          <h2 className="mt-1 text-2xl font-bold text-deep-navy sm:text-3xl">
+            Admin &amp; Verification Dashboard
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Manage AI-extracted university data, verification pipelines, flagged links, rules config, and student unlocks.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="interactive-press inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground shadow-sm hover:bg-muted/50"
+          >
+            <span>↻</span>
+            Refresh Data
+          </button>
+          <a
+            href="#scraper-queue"
+            className="interactive-press inline-flex items-center gap-2 rounded-xl bg-emerald px-3.5 py-2 text-xs font-bold text-[#0F2A4A] shadow-sm shadow-emerald/20 hover:bg-emerald/90"
+          >
+            Review Queue
+          </a>
+        </div>
       </header>
 
       {error && (
@@ -301,18 +324,34 @@ export default function AdminDashboardPage() {
         </p>
       )}
 
-      {/* 1. Overview KPI Cards with inline SVG sparklines (matching PDF Page 10) */}
+      {/* 1. Overview KPI Cards with inline SVG area sparklines (matching PDF Page 10) */}
       <section id="overview" aria-label="Operations overview" className="grid scroll-mt-32 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          { label: "Pending university updates", value: data?.metrics.pending_university_updates ?? 14, color: "#10B981", points: "0,24 16,20 32,22 48,14 64,16 80,8 96,10" },
-          { label: "Verified opportunities", value: data?.metrics.verified_opportunities ?? 284, color: "#38BDF8", points: "0,26 16,23 32,18 48,19 64,12 80,9 96,4" },
-          { label: "Suspicious-link reports", value: data?.metrics.suspicious_link_reports ?? 6, color: "#F59E0B", points: "0,10 16,14 32,12 48,18 64,16 80,22 96,20" },
-          { label: "Grade unlock requests", value: data?.metrics.grade_unlock_requests ?? 11, color: "#EF4444", points: "0,22 16,18 32,20 48,12 64,15 80,10 96,8" },
+          { id: "pending", label: "Pending university updates", value: data?.metrics.pending_university_updates ?? 14, badge: "Pipeline", badgeClass: "bg-emerald/10 text-emerald", color: "#10B981", points: "0,24 16,20 32,22 48,14 64,16 80,8 96,10" },
+          { id: "verified", label: "Verified opportunities", value: data?.metrics.verified_opportunities ?? 284, badge: "Active", badgeClass: "bg-sky-500/10 text-sky-600", color: "#38BDF8", points: "0,26 16,23 32,18 48,19 64,12 80,9 96,4" },
+          { id: "flagged", label: "Suspicious-link reports", value: data?.metrics.suspicious_link_reports ?? 6, badge: (data?.metrics.suspicious_link_reports ?? 0) > 0 ? "Warning" : "Clear", badgeClass: "bg-amber-500/15 text-amber-700", color: "#F59E0B", points: "0,10 16,14 32,12 48,18 64,16 80,22 96,20" },
+          { id: "unlocks", label: "Grade unlock requests", value: data?.metrics.grade_unlock_requests ?? 11, badge: (data?.metrics.grade_unlock_requests ?? 0) > 0 ? "Action required" : "Up to date", badgeClass: "bg-rose-500/10 text-rose-600", color: "#EF4444", points: "0,22 16,18 32,20 48,12 64,15 80,10 96,8" },
         ].map((kpi) => (
-          <article key={kpi.label} className="card-lift rounded-2xl border border-border bg-card p-5">
+          <article key={kpi.label} className="card-lift rounded-2xl border border-border bg-card p-5 shadow-sm shadow-slate-950/[0.02]">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-semibold text-muted-foreground">{kpi.label}</p>
-              <svg viewBox="0 0 96 28" className="h-7 w-20 shrink-0" aria-hidden="true">
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${kpi.badgeClass}`}>
+                {kpi.badge}
+              </span>
+            </div>
+            <div className="mt-3 flex items-end justify-between gap-3">
+              <p className="text-3xl font-extrabold tabular-nums leading-none text-deep-navy">{kpi.value}</p>
+              <svg viewBox="0 0 96 28" className="h-8 w-24 shrink-0" aria-hidden="true">
+                <defs>
+                  <linearGradient id={`grad-${kpi.id}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={kpi.color} stopOpacity="0.28" />
+                    <stop offset="100%" stopColor={kpi.color} stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <polygon
+                  fill={`url(#grad-${kpi.id})`}
+                  points={`0,28 ${kpi.points} 96,28`}
+                />
                 <polyline
                   fill="none"
                   stroke={kpi.color}
@@ -323,7 +362,6 @@ export default function AdminDashboardPage() {
                 />
               </svg>
             </div>
-            <p className="mt-2 text-3xl font-extrabold tabular-nums text-deep-navy">{kpi.value}</p>
           </article>
         ))}
       </section>
@@ -376,9 +414,15 @@ export default function AdminDashboardPage() {
                       <span className="font-semibold text-emerald">View PDF</span>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-right sm:px-4">
-                      <span className="inline-block rounded-lg bg-emerald/15 px-3 py-1 font-bold text-emerald">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setScraperPreview({ university: uni, document: doc, date })
+                        }
+                        className="interactive-press inline-block rounded-lg bg-emerald/15 px-3 py-1 font-bold text-emerald hover:bg-emerald/25"
+                      >
                         Preview
-                      </span>
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -858,6 +902,52 @@ export default function AdminDashboardPage() {
           </div>
         )}
       </section>
+
+      {scraperPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scraper-preview-title"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm"
+        >
+          <div className="modal-transition my-auto w-full max-w-lg overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border px-6 py-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald">
+                  AI Extraction Preview
+                </p>
+                <h3 id="scraper-preview-title" className="mt-0.5 text-base font-bold text-deep-navy">
+                  {scraperPreview.university}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScraperPreview(null)}
+                className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+              >
+                Close
+              </button>
+            </div>
+            <div className="space-y-3 p-6 text-xs">
+              <div className="rounded-xl border border-border bg-background p-3">
+                <p className="text-muted-foreground">Source Document</p>
+                <p className="mt-0.5 break-all font-mono font-semibold text-foreground">
+                  {scraperPreview.document}
+                </p>
+                <p className="mt-1 text-muted-foreground">Scraped: {scraperPreview.date}</p>
+              </div>
+              <div className="rounded-xl border border-emerald/25 bg-emerald/5 p-3 font-mono text-[11px] leading-relaxed text-foreground">
+                {`{
+  "institution": "${scraperPreview.university}",
+  "intake_year": "2026/2027",
+  "status": "pending_admin_review",
+  "fields_extracted": ["cutoffs", "essential_subjects", "tuition_ugx"]
+}`}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

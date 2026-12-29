@@ -43,9 +43,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </Link>
           ))}
         </nav>
-        <div className="border-t border-white/10 p-4">
-          <p className="text-xs font-semibold text-white">Review workspace</p>
-          <p className="mt-1 text-[11px] leading-5 text-white/55">Open requests and payment records in one place.</p>
+        <div className="border-t border-white/10 p-4 space-y-3">
+          <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-white/80">AI Pipeline Status</span>
+              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                Live
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div className="h-full w-[94%] rounded-full bg-emerald" />
+            </div>
+            <p className="mt-1.5 font-mono text-[10px] text-white/50">v2.4.1 · NCHE &amp; MoES sync</p>
+          </div>
+          <p className="text-[11px] leading-5 text-white/55">Open requests and payment records in one place.</p>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">

@@ -153,6 +153,19 @@ export default function GlobalMatcher() {
               <p className="mt-2 text-[11px] text-slate-400">
                 Your field is stored in your profile. Saving it does not imply a programme match.
               </p>
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-slate-400">Try:</span>
+                {["BSc Physics", "BSc Computer Science", "BA Economics", "BSc Civil Engineering"].map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    onClick={() => setField(sample)}
+                    className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald/40 hover:bg-emerald/15 hover:text-emerald-200"
+                  >
+                    {sample}
+                  </button>
+                ))}
+              </div>
             </form>
 
             {(error || message) && (

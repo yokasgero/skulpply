@@ -151,6 +151,7 @@ export default function CourseMatchesPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<MatchesPayload | null>(null);
+  const [selectedMatch, setSelectedMatch] = useState<CourseMatch | null>(null);
 
   const fetchMatches = useCallback(() => {
     return fetch("/api/ug/matches")
@@ -483,6 +484,13 @@ export default function CourseMatchesPage() {
                       <span>Duration</span>
                       <span className="tabular-nums">{m.duration_years ? `${m.duration_years} Years` : "—"}</span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMatch(m)}
+                      className="interactive-press mt-3 w-full rounded-xl border border-border bg-card py-2 text-xs font-bold text-foreground hover:border-emerald/40 hover:text-emerald"
+                    >
+                      View Details
+                    </button>
                   </div>
                 </article>
               );
@@ -503,6 +511,86 @@ export default function CourseMatchesPage() {
           <strong>Disclaimer:</strong> Cut-off points vary annually based on applicant pool performance and reflect the most recently published official intake. Tuition figures note whether functional fees are included or billed separately.
         </div>
       </section>
+
+      {selectedMatch && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="course-details-title"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm"
+        >
+          <div className="modal-transition my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-6 py-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald">
+                  {selectedMatch.university_name} {selectedMatch.university_code ? `(${selectedMatch.university_code})` : ""}
+                </p>
+                <h3 id="course-details-title" className="mt-0.5 text-base font-bold text-foreground">
+                  {selectedMatch.course_name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedMatch(null)}
+                className="shrink-0 rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+              >
+                Close
+              </button>
+            </div>
+            <div className="flex-1 space-y-4 overflow-y-auto p-6 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-border bg-background p-3">
+                  <p className="text-muted-foreground">Your Weight</p>
+                  <p className="mt-1 text-lg font-extrabold tabular-nums text-emerald">
+                    {selectedMatch.calculated_weight} pts
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-background p-3">
+                  <p className="text-muted-foreground">Previous Cut-off</p>
+                  <p className="mt-1 text-lg font-extrabold tabular-nums text-foreground">
+                    {selectedMatch.cutoff_point !== null ? `${selectedMatch.cutoff_point} pts` : "Minimum Entry"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-background p-4">
+                <p className="mb-2 font-bold text-foreground">PUJAB Weight Breakdown</p>
+                <dl className="grid grid-cols-2 gap-y-1.5 text-muted-foreground">
+                  <dt>Essential subjects</dt>
+                  <dd className="text-right font-semibold tabular-nums text-foreground">{selectedMatch.breakdown.essential} pts</dd>
+                  <dt>Relevant subjects</dt>
+                  <dd className="text-right font-semibold tabular-nums text-foreground">{selectedMatch.breakdown.relevant} pts</dd>
+                  <dt>Desirable / Sub</dt>
+                  <dd className="text-right font-semibold tabular-nums text-foreground">{selectedMatch.breakdown.desirable + selectedMatch.breakdown.subsidiary} pts</dd>
+                  <dt>O-Level points</dt>
+                  <dd className="text-right font-semibold tabular-nums text-foreground">{selectedMatch.breakdown.olevel} pts</dd>
+                  <dt>Female affirmative bonus</dt>
+                  <dd className="text-right font-semibold tabular-nums text-emerald">+{selectedMatch.breakdown.female_bonus} pts</dd>
+                </dl>
+              </div>
+
+              <div className="rounded-xl border border-border bg-background p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Tuition / Semester</span>
+                  <span className="font-bold tabular-nums text-foreground">
+                    {selectedMatch.tuition_ugx ? `UGX ${selectedMatch.tuition_ugx.toLocaleString()}` : "See official notice"}
+                  </span>
+                </div>
+                {selectedMatch.functional_fees_ugx !== null && (
+                  <div className="mt-1.5 flex items-center justify-between">
+                    <span className="text-muted-foreground">Functional Fees</span>
+                    <span className="tabular-nums text-foreground">UGX {selectedMatch.functional_fees_ugx.toLocaleString()}</span>
+                  </div>
+                )}
+                <div className="mt-1.5 flex items-center justify-between">
+                  <span className="text-muted-foreground">Duration</span>
+                  <span className="tabular-nums text-foreground">{selectedMatch.duration_years ? `${selectedMatch.duration_years} Years` : "—"}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
