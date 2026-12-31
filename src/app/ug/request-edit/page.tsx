@@ -211,8 +211,9 @@ export default function RequestEditPage() {
         <div className="space-y-5 lg:col-span-5">
           <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
             <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
-              <span aria-hidden="true">🔒</span>
-              Current Locked Grades ({grade?.curriculum_type === "new" ? "New A–E" : "Old D1–F9"})
+              <span aria-hidden="true">{grade?.lock_state === "locked" ? "🔒" : "📝"}</span>
+              {grade?.lock_state === "locked" ? "Current Locked Grades" : "Current Saved Grades (Draft)"} (
+              {grade?.curriculum_type === "new" ? "New A–E" : "Old D1–F9"})
             </h3>
             <div className="mt-4 space-y-3 text-xs">
               <div className="rounded-2xl border border-border bg-background p-3.5">

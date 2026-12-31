@@ -205,19 +205,20 @@ function AdminDashboardContent() {
     let active = true;
     void (async () => {
       try {
-        const [ovRes, wsRes] = await Promise.all([
-          fetch("/api/admin/overview"),
-          fetch("/api/admin/workspace"),
+        const [ovRes, wsRes] = await Promise.allSettled([
+          fetch("/api/admin/overview").then(async (r) => ({ ok: r.ok, json: await r.json() })),
+          fetch("/api/admin/workspace").then(async (r) => ({ ok: r.ok, json: await r.json() })),
         ]);
-        const ov = await ovRes.json();
-        const ws = await wsRes.json();
         if (!active) return;
-        if (!ovRes.ok) throw new Error(ov.error ?? "Could not load admin overview");
-        if (!wsRes.ok) throw new Error(ws.error ?? "Could not load workspace data");
-        setData(ov);
-        setWorkspace(ws);
-        if (ov.requests?.length) {
-          setSelectedUnlockId((prev) => prev ?? ov.requests[0].id);
+        if (ovRes.status === "fulfilled" && ovRes.value.ok) {
+          const ov = ovRes.value.json;
+          setData(ov);
+          if (ov.requests?.length) {
+            setSelectedUnlockId((prev) => prev ?? ov.requests[0].id);
+          }
+        }
+        if (wsRes.status === "fulfilled" && wsRes.value.ok) {
+          setWorkspace(wsRes.value.json);
         }
       } catch (e: unknown) {
         if (active) {
@@ -479,9 +480,9 @@ function AdminDashboardContent() {
             <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs font-medium text-muted-foreground">Pending NCHE / Univ PDFs</p>
               <p className="mt-2 text-3xl font-extrabold tabular-nums text-foreground">
-                {data?.metrics.pending_university_updates ?? 0}
+                {Math.max(data?.metrics.pending_university_updates ?? 0, SCRAPER_PDFS.length)}
               </p>
-              <p className="mt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300">
+              <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                 Awaiting review
               </p>
             </div>
@@ -510,7 +511,7 @@ function AdminDashboardContent() {
 
           <div className="grid gap-5 lg:grid-cols-12">
             {/* Left: AI-Scraped Ugandan University PDFs */}
-            <section className="rounded-3xl border border-border bg-card p-5 shadow-sm lg:col-span-8">
+            <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-sm lg:col-span-8">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-foreground">
                   AI-Scraped Ugandan University PDFs{" "}
@@ -561,7 +562,7 @@ function AdminDashboardContent() {
             </section>
 
             {/* Right: Grade Unlock Requests + Brevo Verification Queue */}
-            <div className="space-y-5 lg:col-span-4">
+            <div className="min-w-0 space-y-5 lg:col-span-4">
               <section className="rounded-3xl border border-border bg-card p-5 shadow-sm">
                 <h2 className="text-sm font-bold text-foreground">
                   Grade Unlock Requests ({data?.requests.length ?? 0})
@@ -825,18 +826,23 @@ function AdminDashboardContent() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {(["all", "scholarship", "fellowship", "bootcamp"] as const).map((f) => (
+            {[
+              { id: "all" as const, label: "All" },
+              { id: "scholarship" as const, label: "Scholarships" },
+              { id: "fellowship" as const, label: "Fellowships" },
+              { id: "bootcamp" as const, label: "IT Boot Camps" },
+            ].map((f) => (
               <button
-                key={f}
+                key={f.id}
                 type="button"
-                onClick={() => setOppFilter(f)}
-                className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize ${
-                  oppFilter === f
+                onClick={() => setOppFilter(f.id)}
+                className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold ${
+                  oppFilter === f.id
                     ? "border-emerald bg-emerald text-[#071324]"
                     : "border-border bg-card text-muted-foreground"
                 }`}
               >
-                {f === "bootcamp" ? "IT Boot Camps" : f === "all" ? "All" : `${f}s`}
+                {f.label}
               </button>
             ))}
           </div>
@@ -1445,9 +1451,53 @@ function AdminDashboardContent() {
                 Database Weighting Rules ({rulesTab === "old" ? "Old D1–F9" : "New A–E"})
               </h2>
               <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-                {(workspace?.weighting_rules ?? [])
-                  .filter((r) => r.curriculum_type === rulesTab)
-                  .map((rule) => (
+                {(() => {
+                  const rows = (workspace?.weighting_rules ?? []).filter(
+                    (r) => r.curriculum_type === rulesTab,
+                  );
+                  if (rows.length === 0) {
+                    const fallback =
+                      rulesTab === "new"
+                        ? [
+                            { grade: "A", val: 6 },
+                            { grade: "B", val: 5 },
+                            { grade: "C", val: 4 },
+                            { grade: "D", val: 3 },
+                            { grade: "E", val: 2 },
+                            { grade: "O", val: 1 },
+                            { grade: "F", val: 0 },
+                          ]
+                        : [
+                            { grade: "D1–D2 (O-Level)", val: 0.3 },
+                            { grade: "C3–C6 (O-Level)", val: 0.2 },
+                            { grade: "P7–P8 (O-Level)", val: 0.1 },
+                            { grade: "F9 (O-Level)", val: 0.0 },
+                            { grade: "A (A-Level)", val: 6 },
+                            { grade: "B (A-Level)", val: 5 },
+                            { grade: "C (A-Level)", val: 4 },
+                            { grade: "D (A-Level)", val: 3 },
+                            { grade: "E (A-Level)", val: 2 },
+                            { grade: "O (A-Level)", val: 1 },
+                          ];
+                    return fallback.map((item) => (
+                      <div
+                        key={item.grade}
+                        className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-background px-3.5 py-2.5 text-xs"
+                      >
+                        <span className="font-semibold text-foreground">
+                          {item.grade}
+                        </span>
+                        <input
+                          type="number"
+                          step="0.1"
+                          defaultValue={item.val}
+                          aria-label={`${rulesTab} curriculum ${item.grade} weight`}
+                          className="w-20 rounded-lg border border-border bg-card px-2 py-1 text-right font-bold tabular-nums"
+                        />
+                      </div>
+                    ));
+                  }
+                  return rows.map((rule) => (
                     <div
                       key={rule.id}
                       className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-background px-3.5 py-2.5 text-xs"
@@ -1469,7 +1519,8 @@ function AdminDashboardContent() {
                         className="w-20 rounded-lg border border-border bg-card px-2 py-1 text-right font-bold tabular-nums"
                       />
                     </div>
-                  ))}
+                  ));
+                })()}
               </div>
             </section>
 
@@ -1551,6 +1602,8 @@ function AdminDashboardContent() {
                 <input
                   required
                   type="number"
+                  aria-label="Minimum phone digits"
+                  placeholder="Min"
                   value={newMinDigits}
                   onChange={(e) => setNewMinDigits(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-2 py-2 text-xs"
@@ -1558,6 +1611,8 @@ function AdminDashboardContent() {
                 <input
                   required
                   type="number"
+                  aria-label="Maximum phone digits"
+                  placeholder="Max"
                   value={newMaxDigits}
                   onChange={(e) => setNewMaxDigits(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-2 py-2 text-xs"

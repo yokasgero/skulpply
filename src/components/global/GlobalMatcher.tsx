@@ -218,6 +218,7 @@ export default function GlobalMatcher() {
       if (!response.ok) throw new Error(result.error ?? "Could not save field.");
       setSavedFields((prev) => new Set(prev).add(masterField));
       setMessage(`Saved "${masterField}" to your Saved checklist.`);
+      window.dispatchEvent(new Event("skulpply:saved-updated"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save field.");
     }
@@ -354,7 +355,8 @@ export default function GlobalMatcher() {
                     {prog.duration}
                   </div>
                   <div className="rounded-xl border border-emerald/25 bg-emerald/10 px-3 py-1.5 font-semibold text-emerald">
-                    Matches {prog.scholarships} verified scholarships
+                    Matches {prog.scholarships} verified{" "}
+                    {prog.scholarships === 1 ? "scholarship" : "scholarships"}
                   </div>
                 </div>
 

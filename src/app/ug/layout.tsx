@@ -6,6 +6,6 @@ export default async function UgLayout({
 }: {
   children: React.ReactNode;
 }) {
-  await requireRole("ug_student");
-  return <UgShell>{children}</UgShell>;
+  const user = await requireRole("ug_student");
+  return <UgShell initialUser={user}>{children}</UgShell>;
 }

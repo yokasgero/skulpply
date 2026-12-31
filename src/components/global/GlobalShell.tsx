@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import SkulpplyLogo from "@/components/SkulpplyLogo";
 import WorkspaceHeader from "@/components/WorkspaceHeader";
 import { getCurrentUser } from "@/lib/auth";
+import type { ServerWorkspaceUser } from "@/lib/require-role";
 
 const SIDEBAR_ITEMS = [
   { label: "Master's Match", path: "/global", key: "match" },
@@ -59,20 +60,34 @@ function NavIcon({ name, active }: { name: string; active?: boolean }) {
   }
 }
 
-export default function GlobalLayout({ children }: { children: React.ReactNode }) {
+export default function GlobalLayout({
+  children,
+  initialUser = null,
+}: {
+  children: React.ReactNode;
+  initialUser?: ServerWorkspaceUser | null;
+}) {
   const pathname = usePathname();
   const [basketCount, setBasketCount] = useState<number | null>(null);
   const [savedCount, setSavedCount] = useState<number | null>(null);
   const [subActive, setSubActive] = useState(false);
-  const [displayName, setDisplayName] = useState("Student");
-  const [countryCode, setCountryCode] = useState("Global");
+  const [displayName, setDisplayName] = useState(() => {
+    if (!initialUser) return "Student";
+    return (
+      initialUser.full_name?.trim() ||
+      (initialUser.email ? initialUser.email.split("@")[0] : "Student")
+    );
+  });
+  const [countryCode, setCountryCode] = useState(
+    initialUser?.country_code ?? "Global",
+  );
   const [moreOpen, setMoreOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
     Promise.all([
-      getCurrentUser().catch(() => null),
+      initialUser ? Promise.resolve(initialUser) : getCurrentUser().catch(() => null),
       fetch("/api/opportunities").then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch("/api/saved").then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch("/api/profile").then((r) => (r.ok ? r.json() : null)).catch(() => null),
@@ -96,10 +111,23 @@ export default function GlobalLayout({ children }: { children: React.ReactNode }
       })
       .catch(() => {});
 
+    const refreshSaved = () => {
+      fetch("/api/saved")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((savedRes) => {
+          if (active && savedRes?.items) {
+            setSavedCount(savedRes.items.length);
+          }
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("skulpply:saved-updated", refreshSaved);
+
     return () => {
       active = false;
+      window.removeEventListener("skulpply:saved-updated", refreshSaved);
     };
-  }, []);
+  }, [initialUser]);
 
   const current = SIDEBAR_ITEMS.find((tab) => tab.path === pathname) ?? SIDEBAR_ITEMS[0];
   const initials = displayName
@@ -198,6 +226,7 @@ export default function GlobalLayout({ children }: { children: React.ReactNode }
           currentLabel={current.label}
           searchPlaceholder="Search Master's programmes, scholarships, or deadlines..."
           mobileTitle={current.label}
+          initialUser={initialUser}
           statusBadge={
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${
@@ -211,7 +240,7 @@ export default function GlobalLayout({ children }: { children: React.ReactNode }
           }
         />
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:px-8 md:pb-8">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-32 sm:px-6 lg:px-8 md:pb-8">
           <div key={pathname} className="page-transition">
             {children}
           </div>

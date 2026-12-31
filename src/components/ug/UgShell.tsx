@@ -7,6 +7,7 @@ import SkulpplyLogo from "@/components/SkulpplyLogo";
 import WorkspaceHeader from "@/components/WorkspaceHeader";
 import GradeEntryForm from "@/components/ug/GradeEntryForm";
 import { getCurrentUser } from "@/lib/auth";
+import type { ServerWorkspaceUser } from "@/lib/require-role";
 
 const SIDEBAR_ITEMS = [
   { label: "Course Matches", path: "/ug/course-matches", key: "matches" },
@@ -67,7 +68,13 @@ function NavIcon({ name, active }: { name: string; active?: boolean }) {
   }
 }
 
-export default function UgLayout({ children }: { children: React.ReactNode }) {
+export default function UgLayout({
+  children,
+  initialUser = null,
+}: {
+  children: React.ReactNode;
+  initialUser?: ServerWorkspaceUser | null;
+}) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -77,14 +84,20 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [lockState, setLockState] = useState<string>("draft");
   const [curriculum, setCurriculum] = useState<string>("old");
-  const [displayName, setDisplayName] = useState("Student");
+  const [displayName, setDisplayName] = useState(() => {
+    if (!initialUser) return "Student";
+    return (
+      initialUser.full_name?.trim() ||
+      (initialUser.email ? initialUser.email.split("@")[0] : "Student")
+    );
+  });
   const [matchesCount, setMatchesCount] = useState<number | null>(null);
   const [basketCount, setBasketCount] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
     Promise.all([
-      getCurrentUser().catch(() => null),
+      initialUser ? Promise.resolve(initialUser) : getCurrentUser().catch(() => null),
       fetch("/api/ug/grades").then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch("/api/ug/matches").then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch("/api/opportunities").then((r) => (r.ok ? r.json() : null)).catch(() => null),
@@ -122,7 +135,7 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialUser]);
 
   useEffect(() => {
     const handler = () => setManualOpen(true);
@@ -130,7 +143,8 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("skulpply:open-grade-entry", handler);
   }, []);
 
-  const showModal = mustEnterGrades || manualOpen;
+  const showModal =
+    manualOpen || (mustEnterGrades && pathname === "/ug/course-matches");
   const activeSidebar =
     SIDEBAR_ITEMS.find((item) => pathname.startsWith(item.path)) ??
     (pathname.startsWith("/ug/settings")
@@ -249,6 +263,7 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
           currentLabel={activeSidebar.label}
           searchPlaceholder="Search courses, universities, or receipts..."
           mobileTitle={activeSidebar.label}
+          initialUser={initialUser}
           statusBadge={
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${
@@ -263,7 +278,7 @@ export default function UgLayout({ children }: { children: React.ReactNode }) {
           }
         />
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:px-8 md:pb-8">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-32 sm:px-6 lg:px-8 md:pb-8">
           <div key={pathname} className="page-transition">
             {children}
           </div>

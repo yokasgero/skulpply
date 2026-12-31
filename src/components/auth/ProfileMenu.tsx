@@ -64,9 +64,19 @@ export default function ProfileMenu() {
 
   useEffect(() => {
     let mounted = true;
+    const raf = requestAnimationFrame(() => {
+      if (!mounted) return;
+      const isDark =
+        document.documentElement.dataset.theme === "dark" ||
+        (!document.documentElement.dataset.theme &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches);
+      setDarkMode(isDark);
+    });
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      setLoading(false);
-      return;
+      return () => {
+        mounted = false;
+        cancelAnimationFrame(raf);
+      };
     }
     void (async () => {
       try {
@@ -396,9 +406,18 @@ export default function ProfileMenu() {
             onClick={toggleTheme}
             aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
             title="Toggle Light / Dark theme"
-            className="interactive-press grid h-8 w-8 place-items-center rounded-full border border-border bg-card text-xs text-muted-foreground transition-colors hover:text-foreground"
+            className="interactive-press grid h-8 w-8 place-items-center rounded-full border border-border bg-card text-foreground transition-colors hover:border-emerald/40"
           >
-            {darkMode ? "☀" : "☾"}
+            {darkMode ? (
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+                <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
           </button>
           {loadError && (
             <span role="status" title={loadError} className="hidden text-[10px] text-amber-700 xl:inline">

@@ -81,13 +81,15 @@ export default function GlobalSubscriptionPage() {
           <div>
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-base font-bold text-foreground">
-                Current Plan: Verified Opportunities Basket
+                {subActive
+                  ? "Current Plan: Verified Opportunities Basket"
+                  : "Verified Opportunities Basket"}
               </h2>
               <span
                 className={`rounded-full px-3 py-1 text-[11px] font-bold ${
                   subActive
                     ? "bg-emerald/15 text-emerald"
-                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
                 }`}
               >
                 {subActive ? "Active" : "Optional Upgrade"}

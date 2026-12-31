@@ -131,7 +131,7 @@ export default function ConfigureAiScraperPage() {
 
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Left: Target Sources & URLs */}
-        <section className="rounded-3xl border border-border bg-card p-5 shadow-sm lg:col-span-7">
+        <section className="min-w-0 rounded-3xl border border-border bg-card p-5 shadow-sm lg:col-span-7">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-bold text-foreground">Target Sources &amp; URLs</h2>
             <button
@@ -186,7 +186,7 @@ export default function ConfigureAiScraperPage() {
                       <p className="mt-0.5 text-[11px] text-muted-foreground">{src.url}</p>
                     </td>
                     <td className="px-3 py-3">
-                      <span className="rounded-full bg-background px-2.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                      <span className="whitespace-nowrap rounded-full bg-background px-2.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
                         {src.type}
                       </span>
                     </td>
@@ -225,7 +225,7 @@ export default function ConfigureAiScraperPage() {
         </section>
 
         {/* Right: Schedule & Automation + Extraction & Review Rules */}
-        <div className="space-y-5 lg:col-span-5">
+        <div className="min-w-0 space-y-5 lg:col-span-5">
           <section className="space-y-3 rounded-3xl border border-border bg-card p-5 shadow-sm text-xs">
             <h2 className="text-sm font-bold text-foreground">Schedule &amp; Automation</h2>
             <div>

@@ -6,6 +6,6 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  await requireRole("admin");
-  return <AdminShell>{children}</AdminShell>;
+  const user = await requireRole("admin");
+  return <AdminShell initialUser={user}>{children}</AdminShell>;
 }

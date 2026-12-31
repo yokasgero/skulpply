@@ -31,10 +31,11 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
 ];
 
 export default function OpportunityBrowser({
-  countryLabel = "Your Country",
+  countryLabel = "Uganda Nationals",
 }: {
   countryLabel?: string;
 }) {
+  const [resolvedCountry, setResolvedCountry] = useState(countryLabel);
   const [filter, setFilter] = useState<Filter>("all");
   const [sortBy, setSortBy] = useState<"soonest" | "latest">("soonest");
   const [search, setSearch] = useState("");
@@ -108,11 +109,22 @@ export default function OpportunityBrowser({
       setSearch((e as CustomEvent<string>).detail ?? "");
     };
     window.addEventListener("skulpply:workspace-search", onSearch);
+    if (countryLabel === "Your Country Eligibility") {
+      fetch("/api/profile")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res) => {
+          const code = res?.profile?.country_code;
+          if (active && code) {
+            setResolvedCountry(`${code} Nationals`);
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
       window.removeEventListener("skulpply:workspace-search", onSearch);
     };
-  }, [filter]);
+  }, [filter, countryLabel]);
 
   const visibleOpportunities = useMemo(() => {
     const list = opportunities.filter((o) => {
@@ -187,7 +199,7 @@ export default function OpportunityBrowser({
       {/* 4-Layer Anti-Scam Header (Page 5 & Page 10) */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald/25 bg-emerald/10 px-4 py-2.5 text-xs">
         <span className="font-semibold text-emerald">
-          Anti-Scam Protected · 4-Layer Verified · Strictly filtered for {countryLabel} ✓
+          Anti-Scam Protected · 4-Layer Verified · Strictly filtered for {resolvedCountry} ✓
         </span>
         <span className="text-[11px] tabular-nums text-muted-foreground">
           Next auto link-check in 4h
@@ -198,7 +210,7 @@ export default function OpportunityBrowser({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2" aria-label="Opportunity categories">
           <span className="rounded-full border border-emerald/30 bg-emerald/10 px-3 py-1.5 text-[11px] font-bold text-emerald">
-            Eligible: {countryLabel} ✓
+            Eligible: {resolvedCountry} ✓
           </span>
           {FILTERS.map((option) => (
             <button
@@ -360,7 +372,7 @@ export default function OpportunityBrowser({
                     <button
                       type="button"
                       onClick={() => setReportId(reportId === opportunity.id ? null : opportunity.id)}
-                      className="interactive-press rounded-xl border border-amber-400/40 bg-amber-500/10 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-500/15 dark:text-amber-300"
+                      className="interactive-press rounded-xl border border-amber-500/40 bg-amber-500/10 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
                     >
                       Report Suspicious Link
                     </button>

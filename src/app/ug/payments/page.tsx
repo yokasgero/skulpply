@@ -310,28 +310,26 @@ export default function UgPaymentsPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-border bg-background/50 text-[11px] font-semibold text-muted-foreground">
-                <th className="px-6 py-3">Date</th>
-                <th className="px-4 py-3">Description</th>
-                <th className="px-4 py-3">Method</th>
-                <th className="px-4 py-3">Reference</th>
-                <th className="px-4 py-3">Amount</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-6 py-3 text-right">Receipt</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filteredPayments.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-10 text-center text-muted-foreground">
-                    No transactions recorded yet.
-                  </td>
+        {filteredPayments.length === 0 ? (
+          <p className="px-6 py-10 text-center text-xs text-muted-foreground">
+            No transactions recorded yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-border bg-background/50 text-[11px] font-semibold text-muted-foreground">
+                  <th className="px-6 py-3">Date</th>
+                  <th className="px-4 py-3">Description</th>
+                  <th className="px-4 py-3">Method</th>
+                  <th className="px-4 py-3">Reference</th>
+                  <th className="px-4 py-3">Amount</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-6 py-3 text-right">Receipt</th>
                 </tr>
-              ) : (
-                filteredPayments.map((p) => (
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filteredPayments.map((p) => (
                   <tr key={p.id} className="hover:bg-background/40">
                     <td className="whitespace-nowrap px-6 py-3.5 tabular-nums text-muted-foreground">
                       {new Date(p.created_at).toLocaleDateString()}
@@ -371,11 +369,11 @@ export default function UgPaymentsPage() {
                       </button>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

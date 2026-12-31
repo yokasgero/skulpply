@@ -47,7 +47,9 @@ export default function ProfileSettings() {
           setProfile(nextProfile);
           setFullName(nextProfile.full_name ?? "");
           setCountryCode(nextProfile.country_code ?? "UG");
-          setTheme(nextProfile.theme_pref);
+          if (!localStorage.getItem("skulpply-theme")) {
+            setTheme(nextProfile.theme_pref);
+          }
         }
       })
       .catch((loadError: unknown) => {
@@ -168,19 +170,21 @@ export default function ProfileSettings() {
                   className="w-full rounded-xl border border-border bg-background px-3 py-2 uppercase text-foreground"
                 />
               </div>
-              <div>
-                <label className="mb-1 block font-semibold text-muted-foreground">
-                  Curriculum
-                </label>
-                <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2 text-muted-foreground">
-                  <span aria-hidden="true">🔒</span>
-                  <span>
-                    {profile.education_type === "new"
-                      ? "New A–E"
-                      : "Old D1–F9 (Locked)"}
-                  </span>
+              {profile.role === "ug_student" && (
+                <div>
+                  <label className="mb-1 block font-semibold text-muted-foreground">
+                    Curriculum
+                  </label>
+                  <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2 text-muted-foreground">
+                    <span aria-hidden="true">🔒</span>
+                    <span>
+                      {profile.education_type === "new"
+                        ? "New A–E"
+                        : "Old D1–F9"}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             <div className="mt-4 flex justify-end">

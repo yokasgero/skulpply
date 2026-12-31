@@ -159,16 +159,25 @@ export async function POST(req: Request) {
       }
     }
 
+    const { data: existing } = await auth.supabase
+      .from("saved_items")
+      .select("id, item_type, item_key, created_at")
+      .eq("user_id", auth.user.id)
+      .eq("item_type", item_type)
+      .eq("item_key", normalizedKey)
+      .maybeSingle();
+
+    if (existing) {
+      return NextResponse.json({ ok: true, item: existing }, { status: 200 });
+    }
+
     const { data, error } = await auth.supabase
       .from("saved_items")
-      .upsert(
-        {
-          user_id: auth.user.id,
-          item_type,
-          item_key: normalizedKey,
-        },
-        { onConflict: "user_id,item_type,item_key" },
-      )
+      .insert({
+        user_id: auth.user.id,
+        item_type,
+        item_key: normalizedKey,
+      })
       .select("id, item_type, item_key, created_at")
       .single();
 

@@ -612,7 +612,7 @@ export default function SignInForm({
                             id="nationality"
                             value={nationality}
                             onChange={(e) => setNationality(e.target.value)}
-                            className="block w-full appearance-none rounded-xl border border-border bg-background py-2.5 pl-3 pr-8 text-sm"
+                            className="block w-full rounded-xl border border-border bg-background py-2.5 pl-3 pr-8 text-sm"
                           >
                             {nationalities.map((n) => (
                               <option key={n.code} value={n.code}>
@@ -620,9 +620,6 @@ export default function SignInForm({
                               </option>
                             ))}
                           </select>
-                          <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
-                            ▼
-                          </span>
                         </div>
                       </div>
                       <div>
@@ -634,14 +631,11 @@ export default function SignInForm({
                             id="education-type"
                             value={educationType}
                             onChange={(e) => setEducationType(e.target.value as "old" | "new")}
-                            className="block w-full appearance-none rounded-xl border border-border bg-background py-2.5 pl-3 pr-8 text-sm"
+                            className="block w-full rounded-xl border border-border bg-background py-2.5 pl-3 pr-8 text-sm"
                           >
                             <option value="old">Old Curriculum (D1–F9)</option>
                             <option value="new">New Curriculum (A–E)</option>
                           </select>
-                          <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
-                            ▼
-                          </span>
                         </div>
                       </div>
                     </div>

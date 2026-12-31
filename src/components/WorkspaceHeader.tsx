@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { getCurrentUser, signOut } from "@/lib/auth";
 import { useTheme } from "@/components/ThemeProvider";
 import PasskeyReminderModal from "@/components/auth/PasskeyReminderModal";
+import type { ServerWorkspaceUser } from "@/lib/require-role";
 
 interface WorkspaceHeaderProps {
   breadcrumb: string;
@@ -13,7 +14,7 @@ interface WorkspaceHeaderProps {
   searchPlaceholder: string;
   statusBadge?: React.ReactNode;
   mobileTitle?: string;
-  darkOnly?: boolean;
+  initialUser?: ServerWorkspaceUser | null;
 }
 
 type AccountUser = {
@@ -30,11 +31,22 @@ export default function WorkspaceHeader({
   searchPlaceholder,
   statusBadge,
   mobileTitle,
+  initialUser = null,
 }: WorkspaceHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { setTheme } = useTheme();
-  const [user, setUser] = useState<AccountUser | null>(null);
+  const [user, setUser] = useState<AccountUser | null>(
+    initialUser
+      ? {
+          id: initialUser.id,
+          email: initialUser.email,
+          full_name: initialUser.full_name,
+          role: initialUser.role,
+          email_verified: initialUser.email_verified,
+        }
+      : null,
+  );
   const [darkMode, setDarkMode] = useState(false);
   const [search, setSearch] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -53,24 +65,26 @@ export default function WorkspaceHeader({
       setDarkMode(isDark);
     });
 
-    getCurrentUser()
-      .then((u) => {
-        if (!active || !u) return;
-        setUser({
-          id: u.id,
-          email: u.email,
-          full_name: (u as { full_name?: string | null }).full_name ?? null,
-          role: u.role,
-          email_verified: u.email_verified,
-        });
-      })
-      .catch(() => {});
+    if (!initialUser) {
+      getCurrentUser()
+        .then((u) => {
+          if (!active || !u) return;
+          setUser({
+            id: u.id,
+            email: u.email,
+            full_name: (u as { full_name?: string | null }).full_name ?? null,
+            role: u.role,
+            email_verified: u.email_verified,
+          });
+        })
+        .catch(() => {});
+    }
 
     return () => {
       active = false;
       cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [initialUser]);
 
   useEffect(() => {
     function handlePointerDown(e: PointerEvent) {
@@ -116,7 +130,7 @@ export default function WorkspaceHeader({
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
         {/* Left: Breadcrumb (desktop) / Single-line title (mobile) */}
         <div className="min-w-0 shrink-0">
           <p className="hidden items-center gap-1.5 text-xs font-medium text-muted-foreground md:flex">
@@ -129,8 +143,8 @@ export default function WorkspaceHeader({
           </p>
         </div>
 
-        {/* Center: Search bar (desktop/tablet) */}
-        <div className="hidden max-w-md flex-1 md:block">
+        {/* Center: Search bar (desktop) */}
+        <div className="hidden min-w-0 max-w-xs flex-1 lg:block xl:max-w-sm">
           <label className="flex h-9 items-center gap-2 rounded-xl border border-border bg-background px-3 text-muted-foreground transition focus-within:border-emerald/50 focus-within:ring-2 focus-within:ring-emerald/10">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4 shrink-0">
               <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.7" />
@@ -153,13 +167,13 @@ export default function WorkspaceHeader({
         </div>
 
         {/* Right: Admin-only preview switcher + Status pill + Theme toggle + Bell + Avatar */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
           {isAdmin && (
             <nav
               aria-label="Admin Profile Preview Switcher"
-              className="hidden items-center gap-0.5 rounded-full border border-border bg-background p-0.5 xl:inline-flex"
+              className="hidden items-center gap-0.5 rounded-full border border-border bg-background p-0.5 md:inline-flex"
             >
-              <span className="px-2 text-[10px] font-semibold text-muted-foreground">
+              <span className="hidden px-2 text-[10px] font-semibold text-muted-foreground xl:inline">
                 Preview:
               </span>
               {[
@@ -182,24 +196,33 @@ export default function WorkspaceHeader({
             </nav>
           )}
 
-          {statusBadge && <div className="hidden sm:block">{statusBadge}</div>}
+          {statusBadge && <div className="hidden lg:block">{statusBadge}</div>}
 
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
             title="Toggle Light / Dark theme"
-            className="interactive-press grid h-8 w-8 place-items-center rounded-full border border-border bg-background text-xs text-muted-foreground hover:text-foreground"
+            className="interactive-press grid h-8 w-8 shrink-0 place-items-center rounded-full border border-border bg-background text-foreground hover:border-emerald/40"
           >
-            {darkMode ? "☀" : "☾"}
+            {darkMode ? (
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+                <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
           </button>
 
-          <div ref={notifRef} className="relative">
+          <div ref={notifRef} className="relative shrink-0">
             <button
               type="button"
               onClick={() => setNotifOpen((o) => !o)}
               aria-label="Notifications"
-              className="interactive-press relative grid h-8 w-8 place-items-center rounded-full border border-border bg-background text-muted-foreground hover:text-foreground"
+              className="interactive-press relative grid h-8 w-8 place-items-center rounded-full border border-border bg-background text-foreground hover:border-emerald/40"
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
                 <path
@@ -222,12 +245,12 @@ export default function WorkspaceHeader({
             )}
           </div>
 
-          <div ref={profileRef} className="relative">
+          <div ref={profileRef} className="relative shrink-0">
             <button
               type="button"
               onClick={() => setProfileOpen((o) => !o)}
               aria-label="Account menu"
-              className="interactive-press flex items-center gap-2 rounded-full border border-border bg-background py-1 pl-1 pr-2.5 hover:border-emerald/40"
+              className="interactive-press flex items-center gap-2 rounded-full border border-border bg-background p-1 hover:border-emerald/40 sm:py-1 sm:pl-1 sm:pr-2.5"
             >
               <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald/15 text-[10px] font-bold text-emerald">
                 {initials}
@@ -244,7 +267,7 @@ export default function WorkspaceHeader({
                   <p className="truncate text-[11px] text-muted-foreground">{user?.email ?? ""}</p>
                 </div>
                 {isAdmin && (
-                  <div className="border-b border-border p-1.5 xl:hidden">
+                  <div className="border-b border-border p-1.5 md:hidden">
                     <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                       Preview Workspace
                     </p>

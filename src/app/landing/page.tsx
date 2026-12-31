@@ -58,8 +58,8 @@ export default function LandingPage() {
         </div>
 
         <div className="relative mx-auto max-w-3xl rounded-3xl border border-border/60 bg-background/75 px-6 py-10 text-center shadow-xl backdrop-blur-md sm:px-10 sm:py-12">
-          <p className="inline-flex items-center gap-2 rounded-full border border-emerald/30 bg-card/90 px-3.5 py-1 text-xs font-semibold text-foreground shadow-sm backdrop-blur-sm">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald" />
+          <p className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-emerald/30 bg-card/90 px-3.5 py-1 text-[11px] font-semibold text-foreground shadow-sm backdrop-blur-sm sm:text-xs">
+            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald" />
             Uganda &amp; International Admissions · 2026/2027
           </p>
 

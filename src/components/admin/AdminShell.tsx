@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import SkulpplyLogo from "@/components/SkulpplyLogo";
 import WorkspaceHeader from "@/components/WorkspaceHeader";
 import { getCurrentUser } from "@/lib/auth";
+import type { ServerWorkspaceUser } from "@/lib/require-role";
 
 const ADMIN_MODULES = [
   { id: "overview", label: "Overview", href: "/admin" },
@@ -96,12 +97,24 @@ function AdminIcon({ id, active }: { id: string; active?: boolean }) {
   }
 }
 
-function AdminShellInner({ children }: { children: React.ReactNode }) {
+function AdminShellInner({
+  children,
+  initialUser = null,
+}: {
+  children: React.ReactNode;
+  initialUser?: ServerWorkspaceUser | null;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [adminName, setAdminName] = useState("Admin");
+  const [adminName, setAdminName] = useState(() => {
+    if (!initialUser) return "Admin";
+    return (
+      initialUser.full_name?.trim() ||
+      (initialUser.email ? initialUser.email.split("@")[0] : "Admin")
+    );
+  });
   const [counts, setCounts] = useState({
     scraper: 0,
     flagged: 0,
@@ -115,7 +128,7 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     Promise.all([
-      getCurrentUser().catch(() => null),
+      initialUser ? Promise.resolve(initialUser) : getCurrentUser().catch(() => null),
       fetch("/api/admin/overview").then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch("/api/admin/workspace").then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ])
@@ -140,7 +153,7 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialUser]);
 
   const currentModule =
     isConfigRoute
@@ -240,9 +253,10 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
           currentLabel={currentModule.label}
           searchPlaceholder="Search Ugandan universities, PDFs, students, or URLs..."
           mobileTitle={currentModule.label}
+          initialUser={initialUser}
         />
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:px-8 md:pb-8">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-32 sm:px-6 lg:px-8 md:pb-8">
           <div key={`${pathname}-${activeTab}`} className="page-transition">
             {children}
           </div>
@@ -376,10 +390,16 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminLayout({
+  children,
+  initialUser = null,
+}: {
+  children: React.ReactNode;
+  initialUser?: ServerWorkspaceUser | null;
+}) {
   return (
     <Suspense fallback={<div className="min-h-dvh bg-background" />}>
-      <AdminShellInner>{children}</AdminShellInner>
+      <AdminShellInner initialUser={initialUser}>{children}</AdminShellInner>
     </Suspense>
   );
 }

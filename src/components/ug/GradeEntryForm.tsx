@@ -411,8 +411,8 @@ export default function GradeEntryForm({
             1. Curriculum & Personal Details
           </legend>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="col-span-1 sm:col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
               <label className="block text-sm font-medium text-foreground mb-1">
                 Curriculum
               </label>
@@ -429,7 +429,7 @@ export default function GradeEntryForm({
                   }
                 }}
                 disabled={isLocked}
-                className="block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
+                className="block h-11 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
               >
                 <option value="old">Old Curriculum (D1–F9)</option>
                 <option value="new">New Curriculum (A–E)</option>
@@ -441,11 +441,35 @@ export default function GradeEntryForm({
 
             <div>
               <label className="block text-sm font-medium text-foreground mb-1">
+                Sitting Year
+              </label>
+              <select
+                value={String(form.sitting_year ?? "")}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, sitting_year: Number(e.target.value) || "" }))
+                }
+                disabled={isLocked}
+                className="block h-11 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
+              >
+                <option value="">Select year</option>
+                {SITTING_YEARS.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+              {errors.sitting_year && (
+                <p className="text-xs text-red-600 mt-1">{errors.sitting_year}</p>
+              )}
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-sm font-medium text-foreground mb-1">
                 Gender
               </label>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="flex flex-wrap gap-2">
                 {["male", "female"].map((g) => (
-                  <label key={g} className={`interactive-press flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm transition-colors ${form.gender === g ? "border-emerald/50 bg-emerald/5 text-foreground" : "border-border bg-background text-muted-foreground"}`}>
+                  <label key={g} className={`interactive-press flex min-h-11 flex-1 items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-sm transition-colors ${form.gender === g ? "border-emerald/50 bg-emerald/5 text-foreground" : "border-border bg-background text-muted-foreground"}`}>
                     <input
                       type="radio"
                       name="gender"
@@ -465,30 +489,6 @@ export default function GradeEntryForm({
                 ))}
               </div>
               {errors.gender && <p className="text-xs text-red-600 mt-1">{errors.gender}</p>}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1">
-                Sitting Year
-              </label>
-              <select
-                value={String(form.sitting_year ?? "")}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, sitting_year: Number(e.target.value) || "" }))
-                }
-                disabled={isLocked}
-                className="block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm shadow-sm focus:border-emerald focus:ring-emerald"
-              >
-                <option value="">Select year</option>
-                {SITTING_YEARS.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-              {errors.sitting_year && (
-                <p className="text-xs text-red-600 mt-1">{errors.sitting_year}</p>
-              )}
             </div>
           </div>
         </fieldset>
@@ -715,7 +715,7 @@ export default function GradeEntryForm({
         </section>
       )}
       <p className="text-xs text-muted-foreground">
-        Saving stores your grades in Supabase. It does not submit an admission
+        Saving stores your grades securely to your Skulpply account. It does not submit an admission
         application or take payment.
       </p>
     </div>

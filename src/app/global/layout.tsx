@@ -6,6 +6,6 @@ export default async function GlobalLayout({
 }: {
   children: React.ReactNode;
 }) {
-  await requireRole("intl_student");
-  return <GlobalShell>{children}</GlobalShell>;
+  const user = await requireRole("intl_student");
+  return <GlobalShell initialUser={user}>{children}</GlobalShell>;
 }
