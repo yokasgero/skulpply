@@ -198,10 +198,18 @@ export default function ProfileMenu() {
     [links, search],
   );
   const isAuthRoute = pathname.startsWith("/auth");
+  const isWorkspaceRoute =
+    pathname.startsWith("/ug") ||
+    pathname.startsWith("/global") ||
+    pathname.startsWith("/admin");
   const isLandingRoute = pathname === "/" || pathname === "/landing";
   const roleLabel = role.replaceAll("_", " ");
   const settingsHref = role === "intl_student" ? "/global/subscription" : "/ug/settings";
   const initials = (user?.email?.[0] ?? "S").toUpperCase();
+
+  if (isWorkspaceRoute) {
+    return null;
+  }
 
   async function handleSignOut() {
     const { error } = await signOut();

@@ -1,21 +1,15 @@
 import OpportunityBrowser from "@/components/opportunities/OpportunityBrowser";
 
-export default function VerifiedBasketPage() {
+export default function UgVerifiedBasketPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald">
-          UG-eligible opportunities
-        </p>
-        <h2 className="mt-1 text-2xl font-bold text-deep-navy">
-          Verified Opportunities Basket
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Approved scholarships, fellowships, and IT boot camps open to Ugandan nationals.
-          Direct official apply links unlock with an active DGateway subscription.
+        <h2 className="text-xl font-bold text-foreground">Verified Basket</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Scholarships, fellowships, and IT boot camps filtered for Uganda Nationals with automated link verification.
         </p>
       </div>
-      <OpportunityBrowser />
+      <OpportunityBrowser countryLabel="Uganda Nationals" />
     </div>
   );
 }

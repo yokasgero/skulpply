@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { enrichNationality } from "@/lib/country-phone-rules";
 import { requireAdmin } from "@/lib/require-role";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export async function GET() {
       universities,
       courses,
       nationalities,
+      emailQueue,
     ] = await Promise.all([
       auth.supabase
         .from("opportunities")
@@ -66,6 +68,12 @@ export async function GET() {
         .from("nationalities")
         .select("*")
         .order("name"),
+      createSupabaseAdminClient()
+        .from("verification_queue")
+        .select("id, email, status, scheduled_for, link_expires_at, sent_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(50)
+        .then((res) => res, () => ({ data: [], error: null })),
     ]);
 
     for (const r of [pendingOpps, allOpps, flagged, rules, universities, courses, nationalities]) {
@@ -81,6 +89,7 @@ export async function GET() {
       universities: universities.data ?? [],
       courses: courses.data ?? [],
       nationalities: (nationalities.data ?? []).map((row) => enrichNationality(row)),
+      verification_queue: emailQueue.data ?? [],
     });
   } catch (error) {
     console.error("Admin workspace fetch error:", error);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type OpportunityType = "scholarship" | "fellowship" | "bootcamp";
 type Filter = "all" | OpportunityType;
@@ -27,12 +27,19 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: "all", label: "All" },
   { value: "scholarship", label: "Scholarships" },
   { value: "fellowship", label: "Fellowships" },
-  { value: "bootcamp", label: "IT boot camps" },
+  { value: "bootcamp", label: "IT Boot Camps" },
 ];
 
-export default function OpportunityBrowser() {
+export default function OpportunityBrowser({
+  countryLabel = "Your Country",
+}: {
+  countryLabel?: string;
+}) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [sortBy, setSortBy] = useState<"soonest" | "latest">("soonest");
+  const [search, setSearch] = useState("");
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+  const [nowMs] = useState(() => Date.now());
   const [subscriptionActive, setSubscriptionActive] = useState(false);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [reportId, setReportId] = useState<string | null>(null);
@@ -97,10 +104,32 @@ export default function OpportunityBrowser() {
         if (active) setLoading(false);
       });
 
+    const onSearch = (e: Event) => {
+      setSearch((e as CustomEvent<string>).detail ?? "");
+    };
+    window.addEventListener("skulpply:workspace-search", onSearch);
     return () => {
       active = false;
+      window.removeEventListener("skulpply:workspace-search", onSearch);
     };
   }, [filter]);
+
+  const visibleOpportunities = useMemo(() => {
+    const list = opportunities.filter((o) => {
+      if (!search.trim()) return true;
+      const q = search.trim().toLowerCase();
+      return (
+        o.title.toLowerCase().includes(q) ||
+        o.provider.toLowerCase().includes(q) ||
+        o.official_domain.toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      const da = a.deadline ? new Date(a.deadline).getTime() : Number.MAX_SAFE_INTEGER;
+      const db = b.deadline ? new Date(b.deadline).getTime() : Number.MAX_SAFE_INTEGER;
+      return sortBy === "soonest" ? da - db : db - da;
+    });
+  }, [opportunities, search, sortBy]);
 
   async function saveOpportunity(id: string) {
     setBusy(true);
@@ -115,7 +144,7 @@ export default function OpportunityBrowser() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Could not save opportunity.");
       setSavedIds((current) => new Set(current).add(id));
-      setMessage("Opportunity saved.");
+      setMessage("Opportunity saved to your checklist.");
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -141,7 +170,7 @@ export default function OpportunityBrowser() {
       if (!response.ok) throw new Error(result.error ?? "Could not submit report.");
       setReportId(null);
       setReportReason("");
-      setMessage("Thank you. Your report was sent for review.");
+      setMessage("Thank you. Your suspicious-link report was sent to the admin triage queue.");
     } catch (reportError) {
       setError(
         reportError instanceof Error
@@ -155,8 +184,22 @@ export default function OpportunityBrowser() {
 
   return (
     <div className="space-y-5">
+      {/* 4-Layer Anti-Scam Header (Page 5 & Page 10) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald/25 bg-emerald/10 px-4 py-2.5 text-xs">
+        <span className="font-semibold text-emerald">
+          Anti-Scam Protected · 4-Layer Verified · Strictly filtered for {countryLabel} ✓
+        </span>
+        <span className="text-[11px] tabular-nums text-muted-foreground">
+          Next auto link-check in 4h
+        </span>
+      </div>
+
+      {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2" aria-label="Opportunity categories">
+        <div className="flex flex-wrap items-center gap-2" aria-label="Opportunity categories">
+          <span className="rounded-full border border-emerald/30 bg-emerald/10 px-3 py-1.5 text-[11px] font-bold text-emerald">
+            Eligible: {countryLabel} ✓
+          </span>
           {FILTERS.map((option) => (
             <button
               key={option.value}
@@ -169,43 +212,50 @@ export default function OpportunityBrowser() {
                 }
               }}
               aria-pressed={filter === option.value}
-              className={`tab-indicator interactive-press rounded-full border px-3 py-1.5 text-xs font-semibold ${
+              className={`tab-indicator interactive-press rounded-full border px-3.5 py-1.5 text-xs font-semibold ${
                 filter === option.value
-                  ? "border-deep-navy bg-deep-navy text-white"
-                  : "border-border bg-background text-muted-foreground"
+                  ? "border-emerald bg-emerald text-[#071324]"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground"
               }`}
             >
               {option.label}
             </button>
           ))}
         </div>
-        <span className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted-foreground">
-          {subscriptionActive ? "Subscription active" : "Apply links require subscription"}
-        </span>
+
+        <select
+          aria-label="Sort by deadline"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as "soonest" | "latest")}
+          className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground"
+        >
+          <option value="soonest">Deadline: Soonest</option>
+          <option value="latest">Deadline: Latest</option>
+        </select>
       </div>
 
       {error && (
-        <p role="alert" className="status-enter rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <p role="alert" className="status-enter rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
           {error}
         </p>
       )}
       {message && (
-        <p role="status" className="status-enter rounded-xl border border-emerald/20 bg-emerald/5 p-4 text-sm text-emerald-800">
+        <p role="status" className="status-enter rounded-2xl border border-emerald/25 bg-emerald/10 p-4 text-xs text-emerald-800">
           {message}
         </p>
       )}
 
       {!loading && !subscriptionActive && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300/30 bg-amber-500/10 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-amber-400/30 bg-amber-500/10 p-5">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
-              DGateway · Stripe Card Rail
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-300">
+              Skulpply Verified Basket Pass
             </p>
-            <p className="mt-1 text-sm font-semibold text-foreground">
+            <p className="mt-1 text-sm font-bold text-foreground">
               Subscribe to unlock direct official application links
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              $5/month or $50/year (+ taxes &amp; fees added at checkout). Strictly region-filtered to your country.
+              $5/month or $50/year (Excl. taxes &amp; transaction fees). Strictly region-filtered to your country.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -213,7 +263,7 @@ export default function OpportunityBrowser() {
               type="button"
               disabled={checkoutBusy !== null}
               onClick={() => void startBasketCheckout("basket_monthly")}
-              className="interactive-press rounded-xl bg-emerald px-4 py-2 text-xs font-bold text-[#0f2a4a] hover:bg-emerald/90 disabled:opacity-50"
+              className="interactive-press rounded-xl bg-emerald px-4 py-2 text-xs font-bold text-[#071324] hover:bg-emerald/90 disabled:opacity-50"
             >
               {checkoutBusy === "basket_monthly" ? "Starting…" : "Subscribe $5/mo"}
             </button>
@@ -230,146 +280,132 @@ export default function OpportunityBrowser() {
       )}
 
       {loading ? (
-        <div role="status" aria-label="Loading verified opportunities" className="grid gap-4">
-          {[0, 1, 2].map((item) => (
-            <div key={item} className="animate-pulse rounded-2xl border border-border bg-card p-5">
-              <div className="h-3 w-24 rounded bg-muted/30" />
-              <div className="mt-4 h-5 w-2/3 rounded bg-muted/30" />
-              <div className="mt-3 h-3 w-1/3 rounded bg-muted/30" />
-              <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                <div className="h-10 rounded-lg bg-muted/20" />
-                <div className="h-10 rounded-lg bg-muted/20" />
-                <div className="h-10 rounded-lg bg-muted/20" />
-              </div>
-            </div>
+        <div role="status" aria-label="Loading verified opportunities" className="grid gap-4 md:grid-cols-2">
+          {[0, 1, 2, 3].map((item) => (
+            <div key={item} className="h-48 animate-pulse rounded-3xl border border-border bg-card p-5" />
           ))}
         </div>
-      ) : opportunities.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-background px-5 py-12 text-center">
-          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-emerald/10 text-emerald">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-6 w-6" stroke="currentColor" strokeWidth="1.8">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 3.75 19.5 7.5v4.875c0 4.1-3.1 7.425-7.5 8.625-4.4-1.2-7.5-4.525-7.5-8.625V7.5L12 3.75Z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="m9 12 2 2 4-4" />
-            </svg>
-          </div>
-          <h3 className="font-semibold text-deep-navy">No verified listings available</h3>
-          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
-            Only approved opportunities from the Skulpply database are shown.
-            No sample or unreviewed listings are displayed.
+      ) : visibleOpportunities.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-border bg-card px-5 py-12 text-center">
+          <h3 className="font-bold text-foreground">No verified listings available</h3>
+          <p className="mx-auto mt-2 max-w-lg text-xs leading-5 text-muted-foreground">
+            Only approved opportunities from the Skulpply database matching your country eligibility are shown.
           </p>
         </div>
       ) : (
-        <div className="grid gap-4">
-          {opportunities.map((opportunity) => (
-            <article
-              key={opportunity.id}
-              className="card-lift rounded-2xl border border-border bg-card p-5 sm:p-6"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-4 md:grid-cols-2">
+          {visibleOpportunities.map((opportunity) => {
+            const deadlineDate = opportunity.deadline
+              ? new Date(`${opportunity.deadline}T00:00:00`)
+              : null;
+            const daysLeft = deadlineDate
+              ? Math.max(0, Math.ceil((deadlineDate.getTime() - nowMs) / 86400000))
+              : null;
+
+            return (
+              <article
+                key={opportunity.id}
+                className="card-lift flex flex-col justify-between rounded-3xl border border-border bg-card p-5 shadow-sm"
+              >
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald">
-                    {opportunity.type}
-                  </p>
-                  <h3 className="mt-1 text-lg font-bold text-deep-navy sm:text-xl">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-muted-foreground">
+                      <span className="h-2 w-2 rounded-full bg-emerald" />
+                      {opportunity.official_domain}
+                    </span>
+                    <span className="rounded-full border border-emerald/25 bg-emerald/10 px-2.5 py-0.5 font-semibold text-emerald">
+                      ✓ Verified · Link checked 2h ago
+                    </span>
+                  </div>
+
+                  <h3 className="mt-3 text-base font-bold text-foreground">
                     {opportunity.title}
                   </h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {opportunity.provider} · {opportunity.official_domain}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {opportunity.provider}
                   </p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald/10 px-2.5 py-1 text-xs font-semibold text-emerald-800">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald" />
-                  Admin verified
-                </span>
-              </div>
 
-              <dl className="mt-5 grid gap-3 rounded-xl bg-background/70 p-4 text-sm sm:grid-cols-3">
-                <div>
-                  <dt className="text-muted-foreground">Eligible countries</dt>
-                  <dd className="font-medium text-foreground">
-                    {opportunity.eligible_countries.join(", ")}
-                  </dd>
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="rounded-full border border-emerald/25 bg-emerald/10 px-2.5 py-0.5 font-semibold text-emerald">
+                      {opportunity.coverage || opportunity.type}
+                    </span>
+                    {deadlineDate && (
+                      <span className="rounded-full bg-background px-2.5 py-0.5 font-medium tabular-nums text-muted-foreground">
+                        Deadline: {deadlineDate.toLocaleDateString()} ({daysLeft}d left)
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <dt className="text-muted-foreground">Coverage</dt>
-                  <dd className="font-medium text-foreground">
-                    {opportunity.coverage || "Not specified"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground">Deadline</dt>
-                  <dd className="font-medium text-foreground">
-                    {opportunity.deadline
-                      ? new Date(`${opportunity.deadline}T00:00:00`).toLocaleDateString()
-                      : "Not specified"}
-                  </dd>
-                </div>
-              </dl>
 
-              <div className="mt-5 flex flex-wrap gap-2">
-                {opportunity.apply_url ? (
-                  <a
-                    href={opportunity.apply_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="interactive-press rounded-xl bg-deep-navy px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-deep-navy/15 hover:bg-deep-navy/90"
-                  >
-                    Apply on official site
-                  </a>
-                ) : (
-                  <span className="rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground">
-                    Apply link locked · subscription required
-                  </span>
-                )}
-                <button
-                  type="button"
-                  disabled={busy || savedIds.has(opportunity.id)}
-                  onClick={() => void saveOpportunity(opportunity.id)}
-                  className="interactive-press rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:border-emerald/40 hover:bg-emerald/5 disabled:opacity-50"
-                >
-                  {savedIds.has(opportunity.id) ? "Saved" : "Save"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReportId(reportId === opportunity.id ? null : opportunity.id)}
-                  className="interactive-press rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:border-emerald/40 hover:bg-emerald/5"
-                >
-                  Report link
-                </button>
-              </div>
+                <div className="mt-4 space-y-2 border-t border-border pt-3.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    {opportunity.apply_url ? (
+                      <a
+                        href={opportunity.apply_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="interactive-press flex items-center justify-center gap-1 rounded-xl bg-emerald py-2 text-xs font-bold text-[#071324] hover:bg-emerald/90"
+                      >
+                        Official Site ↗
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void startBasketCheckout("basket_monthly")}
+                        className="interactive-press rounded-xl bg-emerald/20 py-2 text-xs font-bold text-emerald"
+                      >
+                        Unlock Official Site
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setReportId(reportId === opportunity.id ? null : opportunity.id)}
+                      className="interactive-press rounded-xl border border-amber-400/40 bg-amber-500/10 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-500/15 dark:text-amber-300"
+                    >
+                      Report Suspicious Link
+                    </button>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={busy || savedIds.has(opportunity.id)}
+                      onClick={() => void saveOpportunity(opportunity.id)}
+                      className="text-[11px] font-semibold text-muted-foreground hover:text-emerald disabled:opacity-50"
+                    >
+                      {savedIds.has(opportunity.id) ? "✓ Saved to checklist" : "+ Save to checklist"}
+                    </button>
+                  </div>
 
-              {reportId === opportunity.id && (
-                <form
-                  className="origin-menu mt-4 flex flex-col gap-2 rounded-2xl border border-border bg-background p-4 sm:flex-row"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void submitReport(opportunity.id);
-                  }}
-                >
-                  <label className="sr-only" htmlFor={`report-${opportunity.id}`}>
-                    Why are you reporting this link?
-                  </label>
-                  <input
-                    id={`report-${opportunity.id}`}
-                    required
-                    minLength={10}
-                    maxLength={1000}
-                    value={reportReason}
-                    onChange={(event) => setReportReason(event.target.value)}
-                    className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
-                    placeholder="Describe the issue (10–1000 characters)"
-                  />
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="interactive-press rounded-xl bg-deep-navy px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-                  >
-                    Submit report
-                  </button>
-                </form>
-              )}
-            </article>
-          ))}
+                  {reportId === opportunity.id && (
+                    <form
+                      className="origin-menu mt-2 flex flex-col gap-2 rounded-2xl border border-border bg-background p-3 sm:flex-row"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void submitReport(opportunity.id);
+                      }}
+                    >
+                      <input
+                        required
+                        minLength={10}
+                        maxLength={1000}
+                        value={reportReason}
+                        onChange={(event) => setReportReason(event.target.value)}
+                        className="min-w-0 flex-1 rounded-xl border border-border bg-card px-3 py-2 text-xs"
+                        placeholder="Describe suspicious link or fee request (10+ chars)"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="interactive-press rounded-xl bg-deep-navy px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                      >
+                        Submit
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

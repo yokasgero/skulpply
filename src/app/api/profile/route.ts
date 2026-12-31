@@ -78,6 +78,7 @@ export async function PATCH(request: Request) {
 
     const input = body as Record<string, unknown>;
     const allowedFields = new Set([
+      "full_name",
       "country_code",
       "gender",
       "bachelors_field",
@@ -97,7 +98,15 @@ export async function PATCH(request: Request) {
     const updates: Record<string, string | null> = {};
     for (const key of keys) {
       const value = input[key];
-      if (key === "country_code") {
+      if (key === "full_name") {
+        if (typeof value !== "string" || value.trim().length < 2 || value.trim().length > 100) {
+          return NextResponse.json(
+            { ok: false, error: "Full name must be 2–100 characters" },
+            { status: 400 },
+          );
+        }
+        updates.full_name = value.trim();
+      } else if (key === "country_code") {
         if (typeof value !== "string" || !/^[A-Za-z]{2}$/.test(value.trim())) {
           return NextResponse.json(
             { ok: false, error: "Country must be a two-letter code" },

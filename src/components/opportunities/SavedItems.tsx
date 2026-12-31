@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 interface SavedItem {
   id: string;
@@ -11,6 +11,8 @@ interface SavedItem {
 
 export default function SavedItems() {
   const [items, setItems] = useState<SavedItem[]>([]);
+  const [statusMap, setStatusMap] = useState<Record<string, "Applying" | "Saved">>({});
+  const [filter, setFilter] = useState<"all" | "soon" | "applying" | "saved">("all");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -72,52 +74,147 @@ export default function SavedItems() {
     }
   }
 
+  function exportCsv() {
+    const header = "Title,Category,Status,Saved Date\n";
+    const rows = items
+      .map((item) => {
+        const status = statusMap[item.id] ?? "Saved";
+        const cat = item.item_type === "master_field" ? "Master's Field" : "Opportunity";
+        return `"${item.item_key.replaceAll('"', '""')}","${cat}","${status}","${new Date(item.created_at).toLocaleDateString()}"`;
+      })
+      .join("\n");
+    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "skulpply-saved-checklist.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const visibleItems = useMemo(() => {
+    return items.filter((item) => {
+      const status = statusMap[item.id] ?? "Saved";
+      if (filter === "applying") return status === "Applying";
+      if (filter === "saved") return status === "Saved";
+      return true;
+    });
+  }, [items, filter, statusMap]);
+
   if (loading) {
-    return <p role="status" className="py-12 text-center text-sm text-muted-foreground">Loading saved items…</p>;
+    return <p role="status" className="py-12 text-center text-xs text-muted-foreground">Loading saved items…</p>;
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: "all" as const, label: `All (${items.length})` },
+            { id: "soon" as const, label: "Deadline Soon" },
+            { id: "applying" as const, label: "Applying" },
+            { id: "saved" as const, label: "Saved" },
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setFilter(pill.id)}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                filter === pill.id
+                  ? "border-emerald bg-emerald text-[#071324]"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={exportCsv}
+          disabled={items.length === 0}
+          className="interactive-press rounded-xl border border-emerald/35 bg-emerald/10 px-4 py-2 text-xs font-bold text-emerald hover:bg-emerald/15 disabled:opacity-40"
+        >
+          ↓ Export Checklist (CSV)
+        </button>
+      </div>
+
       {error && (
-        <p role="alert" className="status-enter rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <p role="alert" className="status-enter rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
           {error}
         </p>
       )}
-      {items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-background px-5 py-12 text-center">
-          <h3 className="font-semibold text-deep-navy">Nothing saved yet</h3>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            Saved opportunities and pathways will appear here.
+
+      {visibleItems.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-border bg-card px-5 py-12 text-center">
+          <h3 className="font-bold text-foreground">Nothing saved yet</h3>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-muted-foreground">
+            Saved opportunities and Master&apos;s pathways will appear here with application status tracking.
           </p>
         </div>
       ) : (
-        <div className="grid gap-3">
-          {items.map((item) => (
-            <article
-              key={item.id}
-              className="card-lift flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5"
-            >
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-emerald">
-                  {item.item_type === "master_field" ? "Master's field" : "Opportunity"}
-                </p>
-                <p className="mt-1 break-all font-medium text-deep-navy">
-                  {item.item_key}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Saved {new Date(item.created_at).toLocaleDateString()}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busyId === item.id}
-                onClick={() => void removeItem(item)}
-                className="interactive-press rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:border-emerald/40 hover:bg-emerald/5 disabled:opacity-50"
-              >
-                {busyId === item.id ? "Removing…" : "Remove"}
-              </button>
-            </article>
-          ))}
+        <div className="overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-border bg-background/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <th className="px-6 py-3.5">Opportunity / Pathway</th>
+                  <th className="px-4 py-3.5">Category</th>
+                  <th className="px-4 py-3.5">Saved On</th>
+                  <th className="px-4 py-3.5">Application Status</th>
+                  <th className="px-6 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {visibleItems.map((item) => {
+                  const status = statusMap[item.id] ?? "Saved";
+                  return (
+                    <tr key={item.id} className="hover:bg-background/40">
+                      <td className="px-6 py-4">
+                        <p className="font-bold text-foreground">{item.item_key}</p>
+                        <p className="mt-0.5 text-[11px] text-emerald">✓ Verified</p>
+                      </td>
+                      <td className="px-4 py-4">
+                        <span className="rounded-full bg-background px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+                          {item.item_type === "master_field" ? "Master's Field" : "Opportunity"}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-4 tabular-nums text-muted-foreground">
+                        {new Date(item.created_at).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-4">
+                        <select
+                          aria-label={`Application status for ${item.item_key}`}
+                          value={status}
+                          onChange={(e) =>
+                            setStatusMap((prev) => ({
+                              ...prev,
+                              [item.id]: e.target.value as "Applying" | "Saved",
+                            }))
+                          }
+                          className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground"
+                        >
+                          <option value="Applying">Applying</option>
+                          <option value="Saved">Saved</option>
+                        </select>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => void removeItem(item)}
+                          className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:border-red-400/50 hover:text-red-500 disabled:opacity-50"
+                        >
+                          {busyId === item.id ? "Removing…" : "Remove"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

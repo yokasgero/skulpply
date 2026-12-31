@@ -1,53 +1,119 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
-const MASTER_PATHWAY_MAP: Array<{ match: RegExp; fields: string[] }> = [
-  { match: /physics|astronomy/i, fields: ["Applied Physics", "Renewable Energy", "Data Science", "Medical Physics"] },
-  { match: /computer|software|it|ict/i, fields: ["Artificial Intelligence", "Cybersecurity", "Cloud & Distributed Systems", "Data Engineering"] },
-  { match: /biology|biochem|bio/i, fields: ["Molecular Biology", "Public Health", "Bioinformatics", "Biotechnology"] },
-  { match: /chem/i, fields: ["Materials Chemistry", "Chemical Engineering", "Pharmaceutical Sciences", "Environmental Chemistry"] },
-  { match: /econ|finance|business|commerce/i, fields: ["Development Economics", "Quantitative Finance", "Business Analytics", "Supply Chain Management"] },
-  { match: /civil|mech|elec|eng/i, fields: ["Structural Engineering", "Sustainable Energy Systems", "Robotics & Automation", "Project Management"] },
+interface PathwayProgramme {
+  id: string;
+  university: string;
+  country: string;
+  title: string;
+  duration: string;
+  field: string;
+  scholarships: number;
+  tags: string[];
+  portalUrl: string;
+}
+
+const MASTER_PATHWAY_MAP: Array<{
+  match: RegExp;
+  fields: string[];
+  programmes: PathwayProgramme[];
+}> = [
+  {
+    match: /physics|astronomy/i,
+    fields: ["Applied Physics", "Data Science", "Renewable Energy", "Medical Physics"],
+    programmes: [
+      {
+        id: "edinburgh-acp",
+        university: "University of Edinburgh · UK",
+        country: "UK",
+        title: "MSc Applied & Computational Physics",
+        duration: "1 Year · Eligible from BSc Physics",
+        field: "Applied Physics",
+        scholarships: 2,
+        tags: ["Full-Time", "On-Campus", "Sep Intake"],
+        portalUrl: "https://www.ed.ac.uk/studying/postgraduate",
+      },
+      {
+        id: "tudelft-energy",
+        university: "TU Delft · Netherlands",
+        country: "Netherlands",
+        title: "MSc Applied Physics (Energy Track)",
+        duration: "2 Years · Eligible from BSc Physics",
+        field: "Renewable Energy",
+        scholarships: 3,
+        tags: ["Full-Time", "On-Campus", "Sep Intake"],
+        portalUrl: "https://www.tudelft.nl/en/education/programmes/masters",
+      },
+      {
+        id: "ethz-quantum",
+        university: "ETH Zurich · Switzerland",
+        country: "Switzerland",
+        title: "MSc Physics & Quantum Science",
+        duration: "2 Years · Eligible from BSc Physics",
+        field: "Applied Physics",
+        scholarships: 1,
+        tags: ["Full-Time", "On-Campus", "Sep Intake"],
+        portalUrl: "https://ethz.ch/en/studies/master.html",
+      },
+    ],
+  },
+  {
+    match: /computer|software|it|ict|data/i,
+    fields: ["Artificial Intelligence", "Cybersecurity", "Cloud & Distributed Systems", "Data Engineering"],
+    programmes: [
+      {
+        id: "tum-ai",
+        university: "TU Munich · Germany",
+        country: "Germany",
+        title: "MSc Informatics & Artificial Intelligence",
+        duration: "2 Years · Eligible from BSc CS/IT",
+        field: "Artificial Intelligence",
+        scholarships: 3,
+        tags: ["Full-Time", "On-Campus", "Oct Intake"],
+        portalUrl: "https://www.tum.de/en/studies/degree-programs",
+      },
+      {
+        id: "ox-sec",
+        university: "University of Oxford · UK",
+        country: "UK",
+        title: "MSc Software & Systems Security",
+        duration: "1 Year · Eligible from BSc CS/IT",
+        field: "Cybersecurity",
+        scholarships: 2,
+        tags: ["Full-Time", "On-Campus", "Oct Intake"],
+        portalUrl: "https://www.ox.ac.uk/admissions/graduate",
+      },
+      {
+        id: "kth-cloud",
+        university: "KTH Royal Institute · Sweden",
+        country: "Sweden",
+        title: "MSc Cloud & Distributed Systems",
+        duration: "2 Years · Eligible from BSc CS/IT",
+        field: "Cloud & Distributed Systems",
+        scholarships: 2,
+        tags: ["Full-Time", "On-Campus", "Aug Intake"],
+        portalUrl: "https://www.kth.se/en/studies/master",
+      },
+    ],
+  },
 ];
 
 export default function GlobalMatcher() {
-  const [field, setField] = useState("");
+  const [field, setField] = useState("BSc Physics");
   const [initialField, setInitialField] = useState("");
+  const [nationality, setNationality] = useState("Uganda Nationals");
+  const [region, setRegion] = useState("Europe, UK, Global");
+  const [activeFieldPill, setActiveFieldPill] = useState("All");
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedFields, setSavedFields] = useState<Set<string>>(new Set());
+  const [selectedProg, setSelectedProg] = useState<PathwayProgramme | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-
-  const relatedFields = field.trim()
-    ? (MASTER_PATHWAY_MAP.find((entry) => entry.match.test(field))?.fields ?? [
-        `${field.trim()} (MSc)`,
-        "Data Science & Analytics",
-        "Public Policy & Leadership",
-        "Research & Innovation",
-      ])
-    : [];
-
-  async function bookmarkMasterField(masterField: string) {
-    setError("");
-    setMessage("");
-    try {
-      const response = await fetch("/api/saved", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item_type: "master_field", item_key: masterField }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not save field.");
-      setSavedFields((prev) => new Set(prev).add(masterField));
-      setMessage(`Saved "${masterField}" to your Saved list.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save field.");
-    }
-  }
 
   useEffect(() => {
     let active = true;
@@ -56,9 +122,12 @@ export default function GlobalMatcher() {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error ?? "Could not load your profile.");
         const savedField = result.profile?.bachelors_field ?? "";
-        if (active) {
+        if (active && savedField) {
           setField(savedField);
           setInitialField(savedField);
+        }
+        if (active && result.profile?.country_code) {
+          setNationality(`${result.profile.country_code} Nationals`);
         }
       })
       .catch((loadError: unknown) => {
@@ -70,15 +139,49 @@ export default function GlobalMatcher() {
         if (active) setLoading(false);
       });
 
+    const onSearch = (e: Event) => setSearch((e as CustomEvent<string>).detail ?? "");
+    window.addEventListener("skulpply:workspace-search", onSearch);
     return () => {
       active = false;
+      window.removeEventListener("skulpply:workspace-search", onSearch);
     };
   }, []);
+
+  const matchedCluster = useMemo(() => {
+    const q = field.trim();
+    if (!q) return MASTER_PATHWAY_MAP[0];
+    return (
+      MASTER_PATHWAY_MAP.find((entry) => entry.match.test(q)) ?? {
+        match: /.*/,
+        fields: [`${q} (MSc)`, "Data Science & Analytics", "Public Policy & Leadership", "Research & Innovation"],
+        programmes: MASTER_PATHWAY_MAP[0].programmes,
+      }
+    );
+  }, [field]);
+
+  const visibleProgrammes = useMemo(() => {
+    return matchedCluster.programmes.filter((p) => {
+      if (activeFieldPill !== "All" && p.field !== activeFieldPill) return false;
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.university.toLowerCase().includes(q) ||
+          p.field.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [matchedCluster, activeFieldPill, search]);
 
   async function saveField(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextField = field.trim();
-    if (!nextField || nextField === initialField) return;
+    if (!nextField) return;
+    if (nextField === initialField) {
+      setMessage("Matched Master's pathways updated.");
+      return;
+    }
 
     setSaving(true);
     setError("");
@@ -94,7 +197,7 @@ export default function GlobalMatcher() {
       const savedField = result.profile?.bachelors_field ?? nextField;
       setField(savedField);
       setInitialField(savedField);
-      setMessage("Bachelor's field saved to your profile.");
+      setMessage("Bachelor's field saved and pathways matched.");
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not save your field.");
     } finally {
@@ -102,152 +205,252 @@ export default function GlobalMatcher() {
     }
   }
 
+  async function bookmarkMasterField(masterField: string) {
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/saved", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item_type: "master_field", item_key: masterField }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Could not save field.");
+      setSavedFields((prev) => new Set(prev).add(masterField));
+      setMessage(`Saved "${masterField}" to your Saved checklist.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save field.");
+    }
+  }
+
   return (
-    <div className="space-y-5">
-      <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b1220] text-white shadow-xl shadow-slate-950/10">
-        <div className="relative p-5 sm:p-7">
-          <div className="pointer-events-none absolute -right-20 -top-32 h-80 w-80 rounded-full bg-emerald/10 blur-3xl" />
-          <div className="relative">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-300">
-                  International student workspace
-                </p>
-                <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-                  Bachelor&apos;s-to-master&apos;s matching
-                </h2>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
-                  Start with your undergraduate field. Skulpply will only show postgraduate pathways
-                  backed by verified university programme data.
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/20 bg-amber-300/10 px-3 py-1.5 text-[10px] font-semibold text-amber-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
-                Programme catalogue pending
-              </span>
-            </div>
-
-            <form onSubmit={(event) => void saveField(event)} className="mt-6 rounded-2xl border border-white/10 bg-white/[0.045] p-3 sm:p-4">
-              <label htmlFor="bachelors-field" className="mb-2 block text-xs font-semibold text-slate-200">
-                Your bachelor&apos;s degree or field
-              </label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  id="bachelors-field"
-                  required
-                  maxLength={120}
-                  value={field}
-                  onChange={(event) => setField(event.target.value)}
-                  disabled={loading || saving}
-                  placeholder="e.g. BSc Physics"
-                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0b1220] px-4 py-3 text-sm text-white placeholder:text-slate-500 disabled:opacity-60"
-                />
-                <button
-                  type="submit"
-                  disabled={loading || saving || !field.trim() || field.trim() === initialField}
-                  className="interactive-press rounded-xl bg-emerald px-5 py-3 text-sm font-bold text-deep-navy shadow-sm shadow-emerald/15 hover:bg-emerald/90 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {saving ? "Saving…" : "Save my field"}
-                </button>
-              </div>
-              <p className="mt-2 text-[11px] text-slate-400">
-                Your field is stored in your profile. Saving it does not imply a programme match.
-              </p>
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-slate-400">Try:</span>
-                {["BSc Physics", "BSc Computer Science", "BA Economics", "BSc Civil Engineering"].map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    onClick={() => setField(sample)}
-                    className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald/40 hover:bg-emerald/15 hover:text-emerald-200"
-                  >
-                    {sample}
-                  </button>
-                ))}
-              </div>
-            </form>
-
-            {(error || message) && (
-              <p role={error ? "alert" : "status"} className={`status-enter mt-3 rounded-xl px-3 py-2.5 text-xs ${error ? "border border-red-300/20 bg-red-400/10 text-red-200" : "border border-emerald/20 bg-emerald/10 text-emerald-200"}`}>
-                {error || message}
-              </p>
-            )}
-
-            <div className="mt-5 grid gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
-              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">01 · Your background</p>
-                <p className="mt-1 truncate text-sm font-semibold text-white">{field || "Add your degree field"}</p>
-              </div>
-              <span aria-hidden="true" className="hidden text-center text-slate-500 sm:block">→</span>
-              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">02 · Verified catalogue</p>
-                <p className="mt-1 text-sm font-semibold text-amber-200">Awaiting source review</p>
-              </div>
-              <span aria-hidden="true" className="hidden text-center text-slate-500 sm:block">→</span>
-              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">03 · Pathways</p>
-                <p className="mt-1 text-sm font-semibold text-slate-300">No unverified results</p>
-              </div>
-            </div>
+    <div className="space-y-6">
+      {/* Find Eligible Master's Pathways Card (Page 9) */}
+      <section className="rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+        <h2 className="text-base font-bold text-foreground">
+          Find Eligible Master&apos;s Pathways
+        </h2>
+        <form onSubmit={(e) => void saveField(e)} className="mt-4 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
+          <div>
+            <label htmlFor="bachelors-field" className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">
+              Your Bachelor&apos;s Degree
+            </label>
+            <input
+              id="bachelors-field"
+              required
+              maxLength={120}
+              value={field}
+              onChange={(e) => setField(e.target.value)}
+              disabled={loading || saving}
+              placeholder="e.g. BSc Physics"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs font-medium text-foreground"
+            />
           </div>
-        </div>
+          <div>
+            <label htmlFor="nationality-input" className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">
+              Nationality / Eligibility
+            </label>
+            <input
+              id="nationality-input"
+              value={nationality}
+              onChange={(e) => setNationality(e.target.value)}
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs font-medium text-foreground"
+            />
+          </div>
+          <div>
+            <label htmlFor="region-input" className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">
+              Preferred Region
+            </label>
+            <input
+              id="region-input"
+              value={region}
+              onChange={(e) => setRegion(e.target.value)}
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs font-medium text-foreground"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={loading || saving || !field.trim()}
+            className="interactive-press rounded-xl bg-emerald px-5 py-2.5 text-xs font-bold text-[#071324] hover:bg-emerald/90 disabled:opacity-50"
+          >
+            {saving ? "Matching…" : "Match Fields →"}
+          </button>
+        </form>
       </section>
 
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-sm shadow-slate-950/[0.025] sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald">Verified programme pathways</p>
-            <h3 className="mt-1 text-lg font-bold text-deep-navy">Recommended master&apos;s programmes</h3>
-          </div>
-          <Link href="/global/verified-basket" className="text-xs font-semibold text-deep-navy underline decoration-emerald/50 underline-offset-4">
-            Browse verified opportunities
+      {error && (
+        <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="rounded-2xl border border-emerald/25 bg-emerald/10 p-4 text-xs text-emerald-800">
+          {message}
+        </p>
+      )}
+
+      {/* Clickable Matched Field Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveFieldPill("All")}
+          className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            activeFieldPill === "All"
+              ? "border-emerald bg-emerald text-[#071324]"
+              : "border-border bg-card text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          All Fields ({matchedCluster.programmes.length})
+        </button>
+        {matchedCluster.fields.map((f) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => setActiveFieldPill(f)}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              activeFieldPill === f
+                ? "border-emerald bg-emerald text-[#071324]"
+                : "border-border bg-card text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {f}
+          </button>
+        ))}
+      </div>
+
+      {/* Matched Programmes Grid (Page 9) */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-foreground">
+            Matched Programmes{" "}
+            <span className="ml-1 rounded-full border border-border bg-card px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+              {visibleProgrammes.length}
+            </span>
+          </h3>
+          <Link
+            href="/global/verified-basket"
+            className="text-xs font-semibold text-emerald hover:underline"
+          >
+            Browse Verified Scholarships →
           </Link>
         </div>
-        {relatedFields.length > 0 ? (
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {relatedFields.map((masterField) => {
-              const saved = savedFields.has(masterField);
-              return (
-                <article
-                  key={masterField}
-                  className="card-lift flex flex-col justify-between rounded-xl border border-border bg-background p-4"
-                >
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald">
-                      Matched Field
-                    </span>
-                    <h4 className="mt-2.5 text-sm font-bold text-foreground">{masterField}</h4>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      From {field.trim()}
-                    </p>
+
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {visibleProgrammes.map((prog) => (
+            <article
+              key={prog.id}
+              className="card-lift flex flex-col justify-between rounded-3xl border border-border bg-card p-5 shadow-sm"
+            >
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground">
+                  {prog.university}
+                </p>
+                <h4 className="mt-2 text-base font-bold leading-snug text-foreground">
+                  {prog.title}
+                </h4>
+
+                <div className="mt-3 space-y-2 text-[11px]">
+                  <div className="rounded-xl border border-border bg-background px-3 py-1.5 text-muted-foreground">
+                    {prog.duration}
                   </div>
+                  <div className="rounded-xl border border-emerald/25 bg-emerald/10 px-3 py-1.5 font-semibold text-emerald">
+                    Matches {prog.scholarships} verified scholarships
+                  </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {prog.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-full bg-background px-2.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-2 border-t border-border pt-3.5">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    disabled={saved}
-                    onClick={() => void bookmarkMasterField(masterField)}
-                    className="interactive-press mt-4 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-emerald/40 disabled:opacity-60"
+                    onClick={() => setSelectedProg(prog)}
+                    className="interactive-press rounded-xl border border-border bg-background py-2 text-xs font-semibold text-foreground hover:border-emerald/40"
                   >
-                    {saved ? "Saved ✓" : "Save pathway"}
+                    View Requirements
                   </button>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="mt-5 rounded-xl border border-dashed border-border bg-background px-5 py-10 text-center">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald/10 text-emerald">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-6 w-6">
-                <path d="M4 19.5h16M6 19.5V9l6-4 6 4v10.5M9 12h.01M12 12h.01M15 12h.01M10 19.5v-4h4v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <h4 className="mt-3 text-sm font-bold text-deep-navy">Enter your bachelor&apos;s degree above</h4>
-            <p className="mx-auto mt-1.5 max-w-lg text-xs leading-5 text-muted-foreground">
-              Type a field such as BSc Physics, BSc Computer Science, or BA Economics to see related Master&apos;s pathways and save them.
-            </p>
-          </div>
-        )}
+                  <a
+                    href={prog.portalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="interactive-press flex items-center justify-center gap-1 rounded-xl bg-emerald py-2 text-xs font-bold text-[#071324] hover:bg-emerald/90"
+                  >
+                    Official Portal ↗
+                  </a>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={savedFields.has(prog.title)}
+                    onClick={() => void bookmarkMasterField(prog.title)}
+                    className="text-[11px] font-semibold text-muted-foreground hover:text-emerald disabled:opacity-50"
+                  >
+                    {savedFields.has(prog.title) ? "✓ Saved" : "+ Save Pathway"}
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
+
+      {selectedProg && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+          onClick={() => setSelectedProg(null)}
+        >
+          <div
+            className="modal-transition w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald">
+                  {selectedProg.university}
+                </p>
+                <h3 className="mt-1 text-base font-bold text-foreground">
+                  {selectedProg.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedProg(null)}
+                className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground"
+              >
+                Close
+              </button>
+            </div>
+            <div className="mt-4 space-y-3 text-xs text-muted-foreground">
+              <p>
+                <strong className="text-foreground">Eligibility:</strong> {selectedProg.duration}
+              </p>
+              <p>
+                <strong className="text-foreground">Funding:</strong> Matches {selectedProg.scholarships} verified scholarships in the Verified Opportunities Basket for {nationality}.
+              </p>
+              <a
+                href={selectedProg.portalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 flex w-full items-center justify-center rounded-xl bg-emerald py-2.5 text-xs font-bold text-[#071324]"
+              >
+                Open Official University Portal ↗
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

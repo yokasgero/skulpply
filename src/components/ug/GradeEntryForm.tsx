@@ -222,7 +222,7 @@ export default function GradeEntryForm({
         }),
       });
       const result = await res.json();
-      if (!res.ok) throw new Error(result.error ?? "Could not start DGateway checkout.");
+      if (!res.ok) throw new Error(result.error ?? "Could not start Mobile Money checkout.");
       if (result.checkout_url) {
         window.location.href = result.checkout_url;
       } else {
@@ -232,7 +232,7 @@ export default function GradeEntryForm({
       }
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Could not start DGateway checkout.",
+        err instanceof Error ? err.message : "Could not start Mobile Money checkout.",
       );
     } finally {
       setCheckoutBusy(false);
@@ -679,10 +679,10 @@ export default function GradeEntryForm({
           {!teaser.ug_matching_paid && lockState !== "locked" && (
             <div className="mt-5 rounded-xl border border-border bg-background p-4">
               <p className="text-xs font-semibold text-foreground">
-                Unlock Full Course Matches (UGX 5,000 one-time · DGateway)
+                Unlock Full Course Matches (UGX 5,000 one-time · Mobile Money)
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Grades auto-lock upon payment confirmation to prevent account sharing. +8% DGateway fee applies at checkout.
+                Grades auto-lock upon payment confirmation to prevent account sharing. Standard processing fees apply at checkout.
               </p>
               <div className="mt-3 grid gap-3 sm:grid-cols-[140px_1fr_auto]">
                 <select
@@ -691,8 +691,8 @@ export default function GradeEntryForm({
                   onChange={(e) => setRail(e.target.value as "iotec" | "relworx")}
                   className="rounded-xl border border-border bg-card px-3 py-2.5 text-xs font-semibold"
                 >
-                  <option value="iotec">MTN (iotec)</option>
-                  <option value="relworx">Airtel (relworx)</option>
+                  <option value="iotec">MTN Mobile Money</option>
+                  <option value="relworx">Airtel Money</option>
                 </select>
                 <input
                   type="tel"

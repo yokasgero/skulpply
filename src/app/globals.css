@@ -7,11 +7,12 @@
   --color-amber: #f59e0b;
   --color-rose: #ef4444;
   --color-light-canvas: #f8fafc;
-  --color-dark-canvas: #0b1220;
+  --color-dark-canvas: #070d19;
   --color-background: var(--app-background);
   --color-foreground: var(--app-foreground);
   --color-card: var(--app-surface);
   --color-card-foreground: var(--app-foreground);
+  --color-sidebar: var(--app-sidebar);
   --color-muted: var(--app-muted);
   --color-muted-foreground: var(--app-muted-foreground);
   --color-border: var(--app-border);
@@ -26,19 +27,21 @@
   --app-background: #f8fafc;
   --app-foreground: #0f2a4a;
   --app-surface: #ffffff;
+  --app-sidebar: #ffffff;
   --app-muted: #4b5563;
-  --app-muted-foreground: #4b5563;
-  --app-border: #d8e2ef;
+  --app-muted-foreground: #64748b;
+  --app-border: #e2e8f0;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --app-background: #0b1220;
+  --app-background: #070d19;
   --app-foreground: #f8fafc;
-  --app-surface: #131f33;
+  --app-surface: #111c2e;
+  --app-sidebar: #0b1220;
   --app-muted: #94a3b8;
   --app-muted-foreground: #cbd5e1;
-  --app-border: #1f2e47;
+  --app-border: #1e293b;
 }
 
 :root[data-theme="dark"] .bg-red-50 {
@@ -68,12 +71,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --app-background: #0b1220;
+    --app-background: #070d19;
     --app-foreground: #f8fafc;
-    --app-surface: #131f33;
+    --app-surface: #111c2e;
+    --app-sidebar: #0b1220;
     --app-muted: #94a3b8;
     --app-muted-foreground: #cbd5e1;
-    --app-border: #1f2e47;
+    --app-border: #1e293b;
   }
 
   :root:not([data-theme]) .bg-red-50 {
@@ -409,9 +413,20 @@ body {
     padding-bottom: max(0.25rem, env(safe-area-inset-bottom)) !important;
   }
 
+  .floating-pill-nav {
+    bottom: 0.5rem !important;
+    padding: 0.25rem 0.5rem !important;
+  }
+
   .landscape-modal-body {
     max-height: 64dvh !important;
   }
+}
+
+.floating-pill-nav {
+  background: color-mix(in srgb, var(--app-surface) 84%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
 
 @media (prefers-reduced-motion: reduce) {
