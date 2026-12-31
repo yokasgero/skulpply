@@ -166,7 +166,10 @@ export default function UgLayout({
   return (
     <div className="min-h-dvh bg-background text-foreground md:flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-[var(--app-sidebar)] md:flex md:flex-col">
+      <aside
+        className="hidden w-64 shrink-0 border-r border-border md:flex md:flex-col"
+        style={{ background: "var(--app-sidebar-bg)" }}
+      >
         <div className="flex h-16 items-center gap-2.5 border-b border-border px-5">
           <SkulpplyLogo variant="auto" size={28} />
           <span className="rounded-full bg-emerald/15 px-2 py-0.5 text-[10px] font-bold text-emerald">

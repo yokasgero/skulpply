@@ -171,8 +171,14 @@ function AdminShellInner({
 
   return (
     <div className="min-h-dvh bg-background text-foreground md:flex">
-      {/* Fixed Deep Navy Sidebar (Pages 13–21) */}
-      <aside className="hidden w-64 shrink-0 border-r border-white/10 bg-[#0B1F38] text-white md:flex md:flex-col">
+      {/* Fixed Deep Navy Gradient Sidebar (Pages 13–21) */}
+      <aside
+        className="relative hidden w-64 shrink-0 overflow-hidden border-r border-white/10 text-white md:flex md:flex-col"
+        style={{
+          background:
+            "radial-gradient(circle at 18% 8%, rgba(16, 185, 129, 0.22) 0%, transparent 42%), linear-gradient(180deg, #0F2A4A 0%, #0B1F38 52%, #071324 100%)",
+        }}
+      >
         <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-5">
           <SkulpplyLogo variant="dark" size={28} />
           <span className="rounded-full bg-emerald/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
@@ -191,7 +197,7 @@ function AdminShellInner({
                 aria-current={active ? "page" : undefined}
                 className={`tab-indicator flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold ${
                   active
-                    ? "bg-white/15 text-white shadow-sm"
+                    ? "border border-emerald/30 bg-gradient-to-r from-emerald/25 to-white/10 text-white shadow-sm"
                     : "text-white/70 hover:bg-white/10 hover:text-white"
                 }`}
               >
